@@ -1580,54 +1580,54 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline
 
 PAGE_CSS += r"""
 /* Compact layout: denser header, entries and footer (as in TCW). */
-.masthead-inner{min-height:0;padding-top:6px;padding-bottom:6px}
-input,select{min-height:32px;padding:5px 10px}
+.masthead-inner{min-height:0;padding-top:8px;padding-bottom:8px}
+input,select{min-height:36px;padding:6px 11px}
 .nav .edition-pager a,.edition-pager span{height:30px}
-.hero{padding:12px 0 6px}
-.dek{font-size:13px;line-height:1.5}
-h1{font-size:clamp(1.4rem,2.6vw,1.8rem);margin:0 0 4px}
+.hero{padding:16px 0 8px}
+.dek{font-size:14.5px;line-height:1.55}
+h1{font-size:clamp(1.6rem,3vw,2.1rem);margin:0 0 6px}
 .section-header{margin:0 0 8px;gap:8px}
 .controls button{min-height:26px;padding:3px 9px}
-.stories{gap:5px}
+.stories{gap:7px}
 .notice{border-radius:6px}
-.notice-summary{grid-template-columns:22px minmax(0,1fr) 22px;gap:10px;padding:8px 14px}
-.notice[open]>.notice-summary{padding-bottom:8px}
-.notice-number{font-size:11px;padding-top:2px}
-.notice-title{font-size:17px;line-height:1.3}
-.notice-meta{margin-top:2px;gap:2px 11px}
-.toggle-icon{width:22px;height:22px;font-size:17px;margin-top:0}
-.notice-body{margin:0 14px 0 46px;padding:12px 0 14px;font-size:14px;line-height:1.65}
-.story-abstract{font-size:15px}
+.notice-summary{grid-template-columns:26px minmax(0,1fr) 24px;gap:12px;padding:11px 17px}
+.notice[open]>.notice-summary{padding-bottom:11px}
+.notice-number{font-size:12px;padding-top:3px}
+.notice-title{font-size:19.5px;line-height:1.3}
+.notice-meta{margin-top:4px;gap:2px 12px;font-size:12px}
+.toggle-icon{width:24px;height:24px;font-size:19px;margin-top:1px}
+.notice-body{margin:0 17px 0 55px;padding:15px 0 17px;font-size:15px;line-height:1.7}
+.story-abstract{font-size:16px}
 .relevance{margin-top:14px}
 .evidence{margin:14px 0;padding:10px 14px}
 .sources-list{gap:5px}
-.sources-list a{padding:4px 11px;align-items:center}
+.sources-list a{padding:6px 12px;align-items:center;font-size:13px}
 .source-domain{display:inline;margin:0 0 0 10px}
 .item-tools{margin-top:10px}
 .supplement{margin-top:14px}
-.utility>summary{padding:8px 0}
+.utility>summary{padding:11px 0}
 .utility-body{padding:0 0 12px}
-.footer{padding:12px 0 20px}
+.footer{padding:14px 0 24px;font-size:12px}
 .footer p{margin:0}
 .eyebrow{margin:0 0 4px}
 .archive-toolbar{padding:10px 14px;gap:10px}
 .archive-toolbar label{margin-bottom:3px}
 .month-jumps{margin:10px 0 14px}
 .month-jumps a{padding:3px 11px}
-.archive-month{margin:0 0 18px}.archive-month h2{font-size:20px;margin:0 0 8px}
+.archive-month{margin:0 0 22px}.archive-month h2{font-size:22px;margin:0 0 10px}
 .month-layout{gap:14px}
 .calendar-card{padding:9px}
 .month-calendar caption{padding:0 0 6px}
 .month-calendar th{padding-bottom:4px}
-.month-calendar td{height:27px;padding:1px}
-.month-calendar a{line-height:23px}
+.month-calendar td{height:30px;padding:2px}
+.month-calendar a{line-height:25px}
 .archive-results{gap:5px}
-.archive-edition>summary{padding:7px 14px}
+.archive-edition>summary{padding:9px 16px}
 .archive-edition small{display:inline;margin:0 0 0 8px}
 .archive-edition-body{padding:0 14px 10px}
 .archive-titles{gap:7px;margin-top:8px}
-@media(max-width:640px){.hero{padding:10px 0 4px}.notice-summary{padding:8px 10px;gap:8px}
- .notice-title{font-size:16px}.notice-body{margin:0 10px}}
+@media(max-width:640px){.hero{padding:12px 0 6px}.notice-summary{padding:10px 12px;gap:9px}
+ .notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
 """
 
 # Progressive enhancement only: the native disclosure panels work without JS.
