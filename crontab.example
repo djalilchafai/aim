@@ -1,13 +1,12 @@
 # Daily AIM publication at 06:31 in the cron daemon's local timezone.
 # Replace /absolute/path with your paths, then add these lines with: crontab -e
 # Initialize once first: aim.py --init --private-dir /absolute/path/to/site/aim-private
-# Include the directory containing your Codex CLI in PATH, or pass --codex-bin.
+# Include the directory containing your Codex CLI in PATH, or set codex_bin in settings.json.
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin
 31 6 * * * /absolute/path/to/aim/aim-cron.sh /absolute/path/to/site/aim-private >> /absolute/path/to/site/aim-private/cron.log 2>&1
 
-# Optional X API coverage: add these options after the private directory:
-# --twitter-token-file /absolute/path/to/site/aim-private/twitter.token --twitter-monthly-budget 500 --twitter-max-posts 30
+# Optional X API coverage: set "twitter" in settings.json (see settings.example.json).
 # Protect twitter.token with chmod 600 and set the account spending limit in X's console.
-# Other options: --output-dir DIR --logs-dir DIR --codex-bin PATH --extra-path DIR --model MODEL --timeout-seconds 1800
+# Command-line options after the private directory override settings.json for one run.
 # For a remote web server, append your synchronization command, for example: ; unison PROFILE -batch

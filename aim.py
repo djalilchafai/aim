@@ -46,9 +46,23 @@ def favicon_link():
 FAVICON_LINK = favicon_link()
 PARIS = ZoneInfo("Europe/Paris")
 OUTPUT_LANGUAGE = "en"
-# The publication target can come from the private config. Other settings are CLI-only.
+# Defaults; settings.json in the private directory overrides them, the command line overrides both.
 RUNTIME_OPTIONS = {"codex_bin": "codex", "model": "", "extra_path": [],
                    "timeout_seconds": 1800, "logs_dir": "logs"}
+
+
+def private_settings(root):
+    """The private settings.json (config.json is the older name), or {}."""
+    for name in ("settings.json", "config.json"):
+        path = root / name
+        if path.is_symlink():
+            raise ValueError("symbolic link not allowed: " + name)
+        if path.exists():
+            saved = load(path)
+            if not isinstance(saved, dict):
+                raise ValueError(name + " must be a JSON object")
+            return saved
+    return {}
 
 
 def runtime_config(root, output_dir=None):
@@ -56,18 +70,19 @@ def runtime_config(root, output_dir=None):
     if output_dir is not None:
         config["output_dir"] = str(output_dir)
     elif config.get("output_dir") is None:
-        # settings.json, as in AMW and TCW; config.json is the older name.
-        for name in ("settings.json", "config.json"):
-            path = root / name
-            if path.is_symlink():
-                raise ValueError("symbolic link not allowed: " + name)
-            if path.exists():
-                saved = load(path)
-                if not isinstance(saved, dict):
-                    raise ValueError(name + " must be a JSON object")
-                config["output_dir"] = saved.get("output_dir")
-                break
+        config["output_dir"] = private_settings(root).get("output_dir")
     return config
+
+
+def settings_value(cli, settings, key, default, kind):
+    value = cli if cli is not None else settings.get(key, default)
+    if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
+        raise ValueError(f"{key} must be an integer")
+    if kind is str and not isinstance(value, str):
+        raise ValueError(f"{key} must be a string")
+    if kind is list and not (isinstance(value, list) and all(isinstance(item, str) for item in value)):
+        raise ValueError(f"{key} must be a list of strings")
+    return value
 
 # Runtime-only: credentials and CLI settings never enter research context.
 TWITTER_OPTIONS = {"credentials": None, "budget_cents": 500, "max_posts": 30}
@@ -2677,15 +2692,15 @@ def main(argv=None):
     parser.add_argument("--init", action="store_true", help="Initialize without calling Codex")
     parser.add_argument("--output-dir", type=str,
                         help="Public HTML directory (overrides output_dir in settings.json)")
-    parser.add_argument("--logs-dir", default="logs",
-                        help="Codex logs directory (default: logs under the private directory)")
-    parser.add_argument("--codex-bin", default="codex",
-                        help="Codex executable (default: codex in PATH)")
-    parser.add_argument("--model", default="", help="Codex model (default: Codex's own)")
-    parser.add_argument("--extra-path", action="append", default=[], metavar="DIR",
-                        help="Directory to add to PATH; repeatable")
-    parser.add_argument("--timeout-seconds", type=int, default=1800,
-                        help="Codex timeout, 30 to 7200 seconds (default: 1800)")
+    parser.add_argument("--logs-dir",
+                        help="Codex logs directory (settings: logs_dir; default: logs under the private directory)")
+    parser.add_argument("--codex-bin",
+                        help="Codex executable (settings: codex_bin; default: codex in PATH)")
+    parser.add_argument("--model", help="Codex model (settings: model; default: Codex's own)")
+    parser.add_argument("--extra-path", action="append", metavar="DIR",
+                        help="Directory to add to PATH; repeatable (settings: extra_path)")
+    parser.add_argument("--timeout-seconds", type=int,
+                        help="Codex timeout, 30 to 7200 seconds (settings: timeout_seconds; default: 1800)")
     parser.add_argument("--migrate-from", type=Path,
                         help="With --init: import data from an older installation without deleting it")
     parser.add_argument("--demo", action="store_true", help="Create demo.html in output_dir without network or model calls")
@@ -2712,23 +2727,49 @@ def main(argv=None):
     twitter_auth.add_argument('--twitter-token-file', type=Path,
                               help='Private 0600 text file containing only the X Bearer Token')
     twitter_auth.add_argument('--twitter-credentials', type=Path,
-                        help='Private 0600 JSON file containing bearer_token; enables X API collection')
-    parser.add_argument('--twitter-monthly-budget', type=int, default=500, metavar='CENTS',
-                        help='Local UTC calendar-month budget in USD cents (default: 500 = $5)')
-    parser.add_argument('--twitter-max-posts', type=int, default=30,
-                        help='Maximum X post reads per research window (default: 30)')
+                        help='Private 0600 JSON file containing bearer_token; enables X API collection '
+                             '(settings: twitter.credentials, relative to the private directory)')
+    parser.add_argument('--twitter-monthly-budget', type=int, metavar='CENTS',
+                        help='Local UTC calendar-month budget in USD cents '
+                             '(settings: twitter.monthly_budget_cents; default: 500 = $5)')
+    parser.add_argument('--twitter-max-posts', type=int,
+                        help='Maximum X post reads per research window (settings: twitter.max_posts; default: 30)')
     args = parser.parse_args(argv)
-    if not 30 <= args.timeout_seconds <= 7200:
+    root = args.root.expanduser().resolve()
+    try:
+        settings = private_settings(root)
+        twitter = settings.get("twitter") or {}
+        if not isinstance(twitter, dict):
+            raise ValueError("twitter must be a JSON object")
+        options = dict(
+            logs_dir=settings_value(args.logs_dir, settings, "logs_dir", "logs", str),
+            codex_bin=settings_value(args.codex_bin, settings, "codex_bin", "codex", str),
+            model=settings_value(args.model, settings, "model", "", str),
+            extra_path=settings_value(args.extra_path, settings, "extra_path", [], list),
+            timeout_seconds=settings_value(args.timeout_seconds, settings, "timeout_seconds", 1800, int))
+        budget = settings_value(args.twitter_monthly_budget, twitter, "monthly_budget_cents", 500, int)
+        max_posts = settings_value(args.twitter_max_posts, twitter, "max_posts", 30, int)
+        credential_file = args.twitter_token_file or args.twitter_credentials
+        plain_text = args.twitter_token_file is not None
+        if credential_file is None:
+            if twitter.get("credentials") and twitter.get("token_file"):
+                raise ValueError("give twitter.credentials or twitter.token_file, not both")
+            key = "token_file" if twitter.get("token_file") else "credentials"
+            if twitter.get(key):
+                credential_file = Path(settings_value(None, twitter, key, "", str)).expanduser()
+                if not credential_file.is_absolute():
+                    credential_file = root / credential_file
+                plain_text = key == "token_file"
+    except (OSError, ValueError) as exc:
+        parser.error(f"settings.json: {exc}")
+    if not 30 <= options["timeout_seconds"] <= 7200:
         parser.error("--timeout-seconds must be between 30 and 7200")
-    RUNTIME_OPTIONS.update(output_dir=args.output_dir, logs_dir=args.logs_dir,
-                           codex_bin=args.codex_bin, model=args.model,
-                           extra_path=args.extra_path, timeout_seconds=args.timeout_seconds)
-    if not 0 <= args.twitter_monthly_budget <= 100000 or not 5 <= args.twitter_max_posts <= 1000:
+    RUNTIME_OPTIONS.update(output_dir=args.output_dir, **options)
+    if not 0 <= budget <= 100000 or not 5 <= max_posts <= 1000:
         parser.error('Twitter budget must be 0..100000 cents and max-posts 5..1000')
-    credential_file = args.twitter_token_file or args.twitter_credentials
     TWITTER_OPTIONS.update(credentials=credential_file.expanduser().absolute()
-                           if credential_file else None, plain_text=args.twitter_token_file is not None,
-                           budget_cents=args.twitter_monthly_budget, max_posts=args.twitter_max_posts)
+                           if credential_file else None, plain_text=plain_text,
+                           budget_cents=budget, max_posts=max_posts)
     sources_mode = (args.list_sources or args.add_source is not None or args.update_source is not None
                     or args.disable_source is not None or args.enable_source is not None)
     if args.refresh and (args.init or args.demo or args.render_only or args.bootstrap_month or sources_mode):
@@ -2753,7 +2794,6 @@ def main(argv=None):
     if args.migrate_from is not None and not args.init:
         parser.error("--migrate-from must be used with --init")
     os.umask(0o077)  # Private by default; only HTML files are 0644.
-    root = args.root.expanduser().resolve()
     try:
         RUNTIME_OPTIONS["output_dir"] = str(output_directory(root, runtime_config(root)))
         if args.migrate_from is not None:
