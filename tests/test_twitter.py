@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
-spec = importlib.util.spec_from_file_location('aim', Path(__file__).resolve().parents[1] / 'aim-cron.py')
+spec = importlib.util.spec_from_file_location('aim', Path(__file__).resolve().parents[1] / 'aim.py')
 aim = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(aim)
 
