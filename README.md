@@ -6,7 +6,7 @@ research and synthesize them, and publishes static HTML pages with an archive.
 
 ![AIM layout preview built with --demo, with fictional content](docs/screenshot.png)
 
-AIM requires Python 3.9 or later on a Unix-like system and the Codex CLI. The
+AIM requires Python 3.11 or later on a Unix-like system and the Codex CLI. The
 script uses only the standard library. It is released under the [MIT licence](LICENSE).
 
 ## Local settings
