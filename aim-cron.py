@@ -9,6 +9,7 @@ Programme autonome : aim-cron.py ; aucun fichier auxiliaire requis
 La validation informatique n'est pas une vérification des faits ou des preuves.
 """
 import argparse
+import base64
 import calendar
 from contextlib import ExitStack
 import fcntl
@@ -33,6 +34,16 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
+def favicon_link():
+    """Embed favicon.png in each page so archives need no extra file."""
+    path = Path(__file__).with_name("favicon.png")
+    if not path.is_file():
+        return ""
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f'<link rel="icon" type="image/png" href="data:image/png;base64,{data}">'
+
+
+FAVICON_LINK = favicon_link()
 PARIS = ZoneInfo("Europe/Paris")
 OUTPUT_LANGUAGE = "en"
 # The publication target can come from the private config. Other settings are CLI-only.
@@ -1770,6 +1781,7 @@ def browse_page(records, names, demo=False):
     parts = ['<!doctype html><html lang="en"><head><meta charset="utf-8">',
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
              '<meta name="color-scheme" content="light">',
+             FAVICON_LINK,
              '<title>Browse archive — AI &amp; Maths</title><style>' + PAGE_CSS + '</style></head><body>',
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
@@ -1879,6 +1891,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<meta name="description" content="A daily research digest on AI and mathematics, with sources and caveats.">',
         '<meta name="color-scheme" content="light">',
         *(['<meta http-equiv="refresh" content="300">'] if not archive and not demo else []),
+        FAVICON_LINK,
         "<title>" + e(title) + " — " + e(date_label) + "</title>",
         "<style>" + PAGE_CSS + "</style></head><body>",
         '<a class="skip-link" href="#main">Skip to research updates</a>',
