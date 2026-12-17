@@ -1,6 +1,6 @@
 # Daily AIM publication at 06:31 in the cron daemon's local timezone.
 # Replace /absolute/path with your paths, then add these lines with: crontab -e
-# Initialize once first: aim-cron.py --init --private-dir /absolute/path/to/site/aim-private
+# Initialize once first: aim.py --init --private-dir /absolute/path/to/site/aim-private
 # Include the directory containing your Codex CLI in PATH, or pass --codex-bin.
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin

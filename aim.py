@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Veille IA/maths en anglais pour cron, Python >= 3.9, bibliothèque standard.
+"""English-language AI/maths watch for cron; Python >= 3.9, standard library only.
 
-Codex réalise la recherche et la synthèse ; ce programme valide leur structure,
-crée le HTML public et conserve sources, état et journaux dans un dossier
-privé distinct. Aucun transfert réseau des fichiers.
-Programme autonome : aim-cron.py ; aucun fichier auxiliaire requis
-à côté du script. Les données ne dépendent ni de son emplacement ni du cwd.
-La validation informatique n'est pas une vérification des faits ou des preuves.
+Codex performs the research and the synthesis; this program validates their
+structure, writes the public HTML, and keeps sources, state and logs in a
+separate private directory. No files are transferred over the network.
+Self-contained program: aim.py; no auxiliary file is required next
+to the script. Data depend neither on its location nor on the cwd.
+Automated validation is not a check of facts or proofs.
 """
 import argparse
 import base64
@@ -56,19 +56,22 @@ def runtime_config(root, output_dir=None):
     if output_dir is not None:
         config["output_dir"] = str(output_dir)
     elif config.get("output_dir") is None:
-        path = root / "config.json"
-        if path.is_symlink():
-            raise ValueError("Lien symbolique interdit pour config.json")
-        if path.exists():
-            saved = load(path)
-            if not isinstance(saved, dict):
-                raise ValueError("config.json doit être un objet JSON")
-            config["output_dir"] = saved.get("output_dir")
+        # settings.json, as in AMW and TCW; config.json is the older name.
+        for name in ("settings.json", "config.json"):
+            path = root / name
+            if path.is_symlink():
+                raise ValueError("symbolic link not allowed: " + name)
+            if path.exists():
+                saved = load(path)
+                if not isinstance(saved, dict):
+                    raise ValueError(name + " must be a JSON object")
+                config["output_dir"] = saved.get("output_dir")
+                break
     return config
 
 # Runtime-only: credentials and CLI settings never enter research context.
 TWITTER_OPTIONS = {"credentials": None, "budget_cents": 500, "max_posts": 30}
-PRIVATE_HTACCESS = """# Managed by aim-cron.py. This directory contains PRIVATE data.
+PRIVATE_HTACCESS = """# Managed by aim.py. This directory contains PRIVATE data.
 # Apache 2.4 only: the server must honor .htaccess and permit Require.
 # This file is not a guarantee of HTTP protection (e.g. Nginx ignores it).
 # Keep this file when deploying; verify the actual HTTP access restrictions.
@@ -180,12 +183,12 @@ def dumps(value):
 
 def load(path):
     if path.stat().st_size > 2_000_000:
-        raise ValueError("Fichier JSON trop volumineux : " + str(path))
+        raise ValueError("JSON file too large: " + str(path))
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def atomic_write(path, content, mode=0o600):
-    """Remplace un seul fichier atomiquement, sur le même système de fichiers."""
+    """Atomically replace a single file, on the same filesystem."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".veille-", dir=path.parent)
     try:
@@ -201,48 +204,48 @@ def atomic_write(path, content, mode=0o600):
 
 
 def output_directory(root, config):
-    """Résout les chemins et refuse l'imbrication des zones publique et privée."""
+    """Resolve paths and refuse nesting of the public and private areas."""
     raw = config.get("output_dir")
     if not isinstance(raw, str) or not raw.strip():
-        raise ValueError("Indiquez un chemin non vide dans config.json (output_dir) ou via --output-dir")
+        raise ValueError("Give a non-empty path in settings.json (output_dir) or with --output-dir")
     public = Path(raw).expanduser()
     if not public.is_absolute():
         public = root / public
     public = public.resolve()
     private = root.resolve()
     if (public == private or public in private.parents or private in public.parents):
-        raise ValueError("Les dossiers public et privé doivent être distincts et non imbriqués")
+        raise ValueError("The public HTML directory and the private directory must be distinct and not nested")
     if private.name == "htdocs":
-        raise ValueError("Le dossier privé ne doit pas être la racine htdocs elle-même")
+        raise ValueError("The private directory must not be the htdocs root itself")
     project = Path(__file__).resolve().parent
     if public == project or public in project.parents:
-        raise ValueError("Le dossier HTML ne doit pas contenir le programme")
+        raise ValueError("The public HTML directory must not contain the program")
     archives = public / "archives"
     if archives.is_symlink():
-        raise ValueError("Le sous-dossier archives ne doit pas être un lien symbolique")
+        raise ValueError("symbolic link not allowed: archives subdirectory")
     return public
 
 
 
 def logs_directory(root, config):
-    """Résout les journaux privés et interdit tout chevauchement avec le HTML."""
+    """Resolve the private logs directory and forbid any overlap with the HTML."""
     raw = config.get("logs_dir", "logs")
     if not isinstance(raw, str) or not raw.strip():
-        raise ValueError("logs_dir doit être un chemin non vide")
+        raise ValueError("logs_dir must be a non-empty path")
     logs = Path(raw).expanduser()
     if not logs.is_absolute():
         logs = root / logs
     if logs.is_symlink():
-        raise ValueError("Le dossier des journaux ne doit pas être un lien symbolique")
+        raise ValueError("symbolic link not allowed: logs directory")
     logs = logs.resolve()
     public = output_directory(root, config)
     if logs == public or logs in public.parents or public in logs.parents:
-        raise ValueError("Les dossiers HTML et journaux doivent être distincts et non imbriqués")
+        raise ValueError("The public HTML directory and the logs directory must be distinct and not nested")
     if logs == root or logs in root.parents:
-        raise ValueError("Le dossier des journaux ne doit pas contenir les données privées")
+        raise ValueError("The logs directory must not contain the private directory")
     project = Path(__file__).resolve().parent
     if logs == project or logs in project.parents:
-        raise ValueError("Le dossier des journaux ne doit pas contenir le programme")
+        raise ValueError("The logs directory must not contain the program")
     check_private_paths(logs)
     return logs
 
@@ -258,25 +261,25 @@ def prepare_logs_directory(logs):
     for entry in logs.iterdir():
         if entry.name == "veille.log" or entry.name.startswith("veille.log.") or entry.name.endswith((".events.jsonl", ".stderr.log")):
             if entry.is_symlink():
-                raise ValueError("Lien symbolique interdit dans les journaux : " + str(entry))
+                raise ValueError("symbolic link not allowed in logs directory: " + str(entry))
 
 
 def check_private_paths(root):
-    """Ne pas suivre des liens symboliques pour les fichiers privés gérés."""
-    for name in ("config.json", "sources.json", "prompt.md", "private", "logs", ".htaccess"):
+    """Do not follow symbolic links for managed private files."""
+    for name in ("settings.json", "config.json", "sources.json", "prompt.md", "private", "logs", ".htaccess"):
         if (root / name).is_symlink():
-            raise ValueError("Lien symbolique interdit dans les données privées : " + name)
+            raise ValueError("symbolic link not allowed in private directory: " + name)
     # Do not overwrite an administrator's rules or add Require lines whose
     # authorization semantics could unintentionally become permissive.
     guard = root / ".htaccess"
     if guard.exists():
         if not guard.is_file() or guard.stat().st_size > 16_384:
-            raise ValueError("Fichier .htaccess privé non reconnu : " + str(guard))
+            raise ValueError("Unrecognized private .htaccess file: " + str(guard))
         directives = [line.strip() for line in guard.read_text(encoding="utf-8").splitlines()
                       if line.strip() and not line.lstrip().startswith("#")]
         if directives != ["Require all denied"]:
-            raise ValueError("Le .htaccess privé existant n'est pas un blocage simple ; "
-                             "aucune donnée copiée. Vérifiez-le avant de relancer : " + str(guard))
+            raise ValueError("The existing private .htaccess is not a plain deny rule; "
+                             "no data copied. Check it before running again: " + str(guard))
 
 
 def prepare_private_directory(root):
@@ -297,7 +300,7 @@ def prepare_private_directory(root):
 
 
 def prepare_output_directory(public):
-    """Dossiers HTML lisibles ; ne change pas les droits des parents préexistants."""
+    """Readable HTML directories; permissions of pre-existing parents are unchanged."""
     for target in (public, public / "archives"):
         missing = []
         current = target
@@ -308,7 +311,7 @@ def prepare_output_directory(public):
             folder.mkdir(mode=0o755, exist_ok=True)
             folder.chmod(0o755)
         if not target.is_dir():
-            raise ValueError("Dossier HTML attendu : " + str(target))
+            raise ValueError("Expected a public HTML directory: " + str(target))
         target.chmod(0o755)
 
 
@@ -317,8 +320,8 @@ def initialize(root, output_dir=None):
     config = runtime_config(root, output_dir)
     logs = logs_directory(root, config)
     public = output_directory(root, config)
-    # Créer d'abord les parents publics ; ne pas enfermer htdocs dans un parent
-    # 0700 créé lors de la première initialisation de la zone privée voisine.
+    # Create the public parents first; do not lock htdocs inside a 0700 parent
+    # created during the first initialization of the neighbouring private area.
     prepare_output_directory(public)
     prepare_private_directory(root)
     prepare_logs_directory(logs)
@@ -330,8 +333,8 @@ def initialize(root, output_dir=None):
                 stream.write(content)
                 os.fchmod(stream.fileno(), 0o600)
         except FileExistsError:
-            pass  # Préserver les réglages personnalisés.
-    # Migrer uniquement le prompt français standard, pas un prompt personnalisé.
+            pass  # Keep customized settings.
+    # Migrate only the standard French prompt, not a customized one.
     prompt_path = root / "prompt.md"
     previous_prompt = prompt_path.read_text(encoding="utf-8")
     if hashlib.sha256(previous_prompt.encode()).hexdigest() == LEGACY_PROMPT_SHA256:
@@ -353,7 +356,7 @@ def file_hash(path):
 
 
 def atomic_copy(source, target, mode):
-    """Copie en flux ; seules les métadonnées de permission choisies sont reprises."""
+    """Streamed copy; only the chosen permission metadata is applied."""
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700 if mode == 0o600 else 0o755)
     fd, temporary = tempfile.mkstemp(prefix=".veille-", dir=target.parent)
     try:
@@ -369,26 +372,26 @@ def atomic_copy(source, target, mode):
 
 
 def migrate_legacy(root, source, output_dir=None):
-    """Import explicite, hors ligne et non destructif, d'une installation antérieure.
+    """Explicit, offline, non-destructive import of an earlier installation.
 
-    Copier les réglages, l'historique et les journaux connus ; importer seulement
-    index.html et les archives HTML reconnues. Aucune donnée privée ne va dans le
-    dossier HTML public. Le dossier privé reçoit un .htaccess avant toute copie.
-    Refuser les collisions privées et les liens symboliques. Arrêter l'ancien cron
-    pendant la migration : le verrou protège une exécution déjà commencée, pas un
-    lancement ultérieur de l'ancienne commande une fois la migration terminée.
+    Copy the settings, history and known logs; import only index.html and the
+    recognized HTML archives. No private data goes into the public HTML
+    directory. The private directory gets a .htaccess before any copy.
+    Refuse private collisions and symbolic links. Stop the old cron job during
+    the migration: the lock protects a run already started, not a later launch
+    of the old command once the migration is over.
     """
     source = Path(source).expanduser().resolve()
     root = root.expanduser().resolve()
     if source == root or source in root.parents or root in source.parents:
-        raise ValueError("Les dossiers de migration doivent être distincts et non imbriqués")
+        raise ValueError("Migration directories must be distinct and not nested")
     if not source.is_dir():
-        raise ValueError("Installation source absente : " + str(source))
+        raise ValueError("Source installation not found: " + str(source))
     check_private_paths(source)
     check_private_paths(root)
     source_config = load(source / "config.json") if (source / "config.json").exists() else {}
     if not isinstance(source_config, dict):
-        raise ValueError("La configuration source doit être un objet JSON")
+        raise ValueError("The source configuration must be a JSON object")
     effective = runtime_config(root, output_dir)
     logs = logs_directory(root, effective)
     public = output_directory(root, effective)
@@ -396,18 +399,18 @@ def migrate_legacy(root, source, output_dir=None):
     plan = []
     def add(src, dst, mode):
         if src.is_symlink() or not stat.S_ISREG(src.stat().st_mode):
-            raise ValueError("La migration n'accepte que des fichiers réguliers : " + str(src))
+            raise ValueError("Migration accepts only regular files: " + str(src))
         if dst.is_symlink() or any(p.is_symlink() for p in dst.parents):
-            raise ValueError("Lien symbolique dans la destination de migration : " + str(dst))
+            raise ValueError("symbolic link not allowed in migration destination: " + str(dst))
         if dst.exists():
             if not dst.is_file():
-                raise ValueError("Fichier attendu dans la destination : " + str(dst))
+                raise ValueError("Expected a file in the destination: " + str(dst))
             if file_hash(src) != file_hash(dst):
-                raise ValueError("Migration refusée : fichier différent déjà présent : " + str(dst))
+                raise ValueError("Migration refused: a different file already exists: " + str(dst))
             return
         plan.append((src, dst, mode))
 
-    # Préparer la liste et contrôler toutes les collisions avant la première copie.
+    # Build the list and check every collision before the first copy.
     for name in ("sources.json", "prompt.md"):
         if (source / name).exists():
             add(source / name, root / name, 0o600)
@@ -419,9 +422,9 @@ def migrate_legacy(root, source, output_dir=None):
             current = Path(current)
             for name in list(dirs):
                 if (current / name).is_symlink():
-                    raise ValueError("Lien symbolique dans l'historique source : " + str(current / name))
+                    raise ValueError("symbolic link not allowed in source history: " + str(current / name))
                 if folder == "private" and current == base and name.startswith("run-"):
-                    dirs.remove(name)  # Espaces de travail temporaires, jamais à importer.
+                    dirs.remove(name)  # Temporary workspaces, never imported.
             for name in files:
                 if name == "run.lock" or name.startswith(".veille-"):
                     continue
@@ -430,7 +433,7 @@ def migrate_legacy(root, source, output_dir=None):
 
     raw_old = source_config.get("output_dir", str(source / "public"))
     if not isinstance(raw_old, str) or not raw_old.strip():
-        raise ValueError("output_dir source doit être un chemin non vide")
+        raise ValueError("Source output_dir must be a non-empty path")
     old_public = Path(raw_old).expanduser()
     if not old_public.is_absolute():
         old_public = source / old_public
@@ -438,32 +441,32 @@ def migrate_legacy(root, source, output_dir=None):
     if old_public != public and old_public.is_dir():
         old_archives = old_public / "archives"
         if old_archives.is_symlink():
-            raise ValueError("Les archives source ne doivent pas être un lien symbolique")
+            raise ValueError("symbolic link not allowed: source archives")
         for src in sorted(old_archives.glob("*.html")):
             if re.fullmatch(r"(?:\d{8}T\d{6}Z-[0-9a-f]{8}|\d{8}-retrospective)\.html", src.name):
                 add(src, public / "archives" / src.name, 0o644)
-        # Ne jamais remplacer un accueil déjà présent à la nouvelle destination.
+        # Never replace a home page already present at the new destination.
         if (old_public / "index.html").exists() and not (public / "index.html").exists():
             add(old_public / "index.html", public / "index.html", 0o644)
 
     with ExitStack() as locks:
-        # Refuser une migration pendant une recherche en cours, côté source ou cible.
+        # Refuse to migrate while a research run is in progress, at source or target.
         for base in (source, root):
             lock_path = base / "private/run.lock"
             if lock_path.is_symlink():
-                raise ValueError("Le verrou ne doit pas être un lien symbolique")
+                raise ValueError("symbolic link not allowed: run lock")
             if lock_path.parent.is_dir():
                 stream = locks.enter_context(lock_path.open("a"))
                 os.fchmod(stream.fileno(), 0o600)
                 try:
                     fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    raise RuntimeError("Une veille est en cours ; migration refusée : " + str(base))
+                    raise RuntimeError("A run is in progress; migration refused: " + str(base))
         prepare_output_directory(public)
         prepare_private_directory(root)
         prepare_logs_directory(logs)
-        # Les sources ne sont jamais effacées. Une interruption laisse des copies
-        # complètes, reprises au prochain lancement si elles n'ont pas été modifiées.
+        # Sources are never deleted. An interruption leaves complete copies,
+        # reused on the next launch if they have not been modified.
         for src, dst, mode in plan:
             atomic_copy(src, dst, mode)
         result = initialize(root, output_dir=output_dir)
@@ -472,24 +475,24 @@ def migrate_legacy(root, source, output_dir=None):
 
 def safe_url(value):
     if not isinstance(value, str) or len(value) > 3000:
-        raise ValueError("URL absente ou trop longue")
+        raise ValueError("URL missing or too long")
     if re.search(r'[\s<>"\\\x00-\x1f]', value):
-        raise ValueError("Caractère interdit dans une URL")
+        raise ValueError("Forbidden character in URL")
     parts = urlsplit(value)
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError("Seuls les liens HTTP(S) absolus sont admis")
+        raise ValueError("Only absolute HTTP(S) links are allowed")
     if parts.username is not None or parts.password is not None:
-        raise ValueError("Identifiants interdits dans une URL")
+        raise ValueError("Credentials not allowed in URL")
     host = parts.hostname.lower().rstrip(".")
     if "." not in host or host.endswith((".localhost", ".local", ".internal")):
-        raise ValueError("Lien local refusé")
+        raise ValueError("Local link refused")
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
         address = None
     if address is not None and not address.is_global:
-        raise ValueError("Adresse IP privée refusée")
-    _ = parts.port  # Vérifie le format du port.
+        raise ValueError("Private IP address refused")
+    _ = parts.port  # Checks the port format.
     return value
 
 
@@ -500,18 +503,18 @@ SOURCE_KINDS = ('auto', 'x', 'website', 'rss', 'mastodon', 'bluesky', 'github', 
 
 def source_text(value, field, limit=4000, empty=False):
     if not isinstance(value, str) or len(value) > limit or re.search(r'[\x00-\x1f\x7f]', value):
-        raise ValueError(field + ' : texte invalide ou trop long')
+        raise ValueError(field + ': invalid or too long text')
     value = value.strip()
     if not value and not empty:
-        raise ValueError(field + ' : texte vide')
+        raise ValueError(field + ': empty text')
     return value
 
 
 def normalize_source_address(value, kind='auto'):
     """Normalize a public URL or profile handle without fetching it."""
-    value = source_text(value, 'Adresse', 3000)
+    value = source_text(value, 'Address', 3000)
     if kind not in SOURCE_KINDS:
-        raise ValueError('Type de source inconnu : ' + str(kind))
+        raise ValueError('Unknown source type: ' + str(kind))
     if re.fullmatch(r'@[A-Za-z0-9_]+@[A-Za-z0-9.-]+', value):
         user, host = value[1:].split('@')
         value = 'https://' + host.lower() + '/@' + user
@@ -524,7 +527,7 @@ def normalize_source_address(value, kind='auto'):
         elif kind in ('auto', 'x'):
             value = 'https://x.com/' + handle
         else:
-            raise ValueError('Donnez une URL complète pour ce type de source')
+            raise ValueError('Give a full URL for this source type')
     elif not value.startswith(('https://', 'http://')) and re.match(
             r'^(?:www\.)?(?:x\.com|twitter\.com|bsky\.app)/', value, re.I):
         value = 'https://' + value
@@ -538,12 +541,12 @@ def normalize_source_address(value, kind='auto'):
         handle = path.strip('/')
         if (not re.fullmatch(r'[A-Za-z0-9_]{1,15}', handle)
                 or handle.lower() in ('home', 'search', 'explore', 'i', 'intent', 'settings', 'messages')):
-            raise ValueError('Twitter/X : donnez un profil (@compte ou https://x.com/compte), pas un message')
+            raise ValueError('Twitter/X: give a profile (@account or https://x.com/account), not a post')
         value, detected = 'https://x.com/' + handle.lower(), 'x'
     elif host in ('bsky.app', 'www.bsky.app'):
         match = re.fullmatch(r'/profile/([A-Za-z0-9.:-]+)/?', path)
         if not match:
-            raise ValueError('Bluesky : donnez une URL de profil, pas une publication')
+            raise ValueError('Bluesky: give a profile URL, not a post')
         value, detected = 'https://bsky.app/profile/' + match[1].lower(), 'bluesky'
     else:
         if host in ('github.com', 'www.github.com'):
@@ -561,7 +564,7 @@ def normalize_source_address(value, kind='auto'):
         authority = ('[' + host + ']' if ':' in host else host) + port
         value = urlunsplit((parts.scheme, authority, path or '/', query, ''))
     if kind in ('x', 'bluesky') and detected != kind:
-        raise ValueError('Le type demandé ne correspond pas à un profil ' + kind)
+        raise ValueError('The requested type does not match a profile of type ' + kind)
     kind = detected if kind == 'auto' else kind
     safe_url(value)
     return kind, value
@@ -584,18 +587,18 @@ def source_view(entry):
         return {'id': source_id('legacy:' + query), 'kind': 'legacy', 'url': None,
                 'name': query.split('—')[0].strip(), 'notes': '', 'enabled': True, 'query': query}
     if not isinstance(entry, dict):
-        raise ValueError('sources.json : chaque source doit être un texte ou un objet')
+        raise ValueError('sources.json: each source must be a string or an object')
     required = {'id', 'kind', 'url', 'name', 'notes', 'enabled'}
     if not required <= set(entry) or set(entry) - required - {'query'}:
-        raise ValueError('Source structurée : champs absents ou inconnus')
+        raise ValueError('Structured source: missing or unknown fields')
     result = dict(entry)
     for field, limit in (('name', 240), ('notes', 4000)):
         result[field] = source_text(result[field], field, limit, empty=field == 'notes')
     if type(result['enabled']) is not bool or not re.fullmatch(r'src-[a-f0-9]{12}', str(result['id'])):
-        raise ValueError('Source structurée : identifiant ou état invalide')
+        raise ValueError('Structured source: invalid ID or state')
     if result['kind'] == 'legacy':
         if result['url'] is not None or 'query' not in result:
-            raise ValueError('Source ancienne : texte de recherche manquant')
+            raise ValueError('Legacy source: search text missing')
         result['query'] = source_text(result['query'], 'query', 8000)
     else:
         kind, url = normalize_source_address(result['url'], result['kind'])
@@ -608,7 +611,7 @@ def source_view(entry):
 def read_sources(root):
     entries = load(root / 'sources.json')
     if not isinstance(entries, list) or len(entries) > 500:
-        raise ValueError('sources.json doit contenir une liste de 500 sources au maximum')
+        raise ValueError('sources.json must contain a list of at most 500 sources')
     for entry in entries:
         source_view(entry)
     return entries
@@ -625,7 +628,7 @@ def source_prompt_entries(root):
             text += ' — Research focus: ' + source['notes']
         result.append(text)
     if not result:
-        raise ValueError('Aucune source active ; ajoutez ou réactivez au moins une source')
+        raise ValueError('No active source; add or re-enable at least one source')
     return result
 
 
@@ -1188,7 +1191,7 @@ def source_aliases(source):
 
 
 def matching_sources(entries, selector):
-    key = source_text(selector, 'Sélecteur', 8000).casefold()
+    key = source_text(selector, 'Selector', 8000).casefold()
     keys = {'id:' + key, 'name:' + key}
     try:
         keys.add('url:' + normalize_source_address(selector)[1])
@@ -1207,7 +1210,7 @@ def save_sources(root, before, after):
         raise ValueError('Maximum 500 sources')
     folder = root / 'private/source-backups'
     if folder.is_symlink():
-        raise ValueError('Le dossier de sauvegarde des sources ne doit pas être un lien symbolique')
+        raise ValueError('symbolic link not allowed: source backup directory')
     folder.mkdir(mode=0o700, exist_ok=True)
     folder.chmod(0o700)
     fd, temporary = tempfile.mkstemp(prefix='sources-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-'),
@@ -1223,29 +1226,29 @@ def manage_sources(root, args):
     """List/add/edit/enable/disable; no model, browser, or remote write."""
     entries = read_sources(root)
     if args.list_sources:
-        print('ID\tÉTAT\tTYPE\tNOM\tURL / TEXTE')
+        print('ID\tSTATE\tTYPE\tNAME\tURL / TEXT')
         for entry in entries:
             source = source_view(entry)
             print('\t'.join((source['id'], 'active' if source['enabled'] else 'inactive',
                              source['kind'], source['name'], source['url'] or source.get('query', ''))))
             if source['notes']:
-                print('  Note : ' + source['notes'])
+                print('  Note: ' + source['notes'])
         return
     after = list(entries)
     if args.add_source is not None:
         address = args.add_source
         if address == '':
             if not sys.stdin.isatty():
-                raise ValueError('--add-source sans adresse exige un terminal interactif')
-            address = input('URL publique ou @compte Twitter/X : ').strip()
+                raise ValueError('--add-source without an address requires an interactive terminal')
+            address = input('Public URL or Twitter/X @account: ').strip()
             if args.source_name is None:
-                args.source_name = input('Nom (facultatif) : ').strip() or None
+                args.source_name = input('Name (optional): ').strip() or None
         kind, url = normalize_source_address(address, args.source_kind or 'auto')
         matches = matching_sources(entries, url)
         if matches:
             source = source_view(entries[matches[0]])
-            print('Source déjà présente : ' + source['id'] + ' — ' + source['name']
-                  + ('' if source['enabled'] else ' (inactive ; utilisez --enable-source)'))
+            print('Source already present: ' + source['id'] + ' — ' + source['name']
+                  + ('' if source['enabled'] else ' (inactive; use --enable-source)'))
             return
         name = args.source_name or (urlsplit(url).path.rstrip('/').rsplit('/', 1)[-1] or urlsplit(url).hostname)
         identifier = source_id(url)
@@ -1254,16 +1257,16 @@ def manage_sources(root, args):
         while identifier in used_ids:
             suffix += 1
             identifier = source_id(url + '\n' + str(suffix))
-        source = {'id': identifier, 'name': source_text(name, 'Nom', 240),
+        source = {'id': identifier, 'name': source_text(name, 'Name', 240),
                   'kind': kind, 'url': url, 'notes': source_text(args.source_note or '', 'Note', empty=True),
                   'enabled': True}
         after.append(source)
-        message = 'Source ajoutée : '
+        message = 'Source added: '
     else:
         selector = args.update_source or args.disable_source or args.enable_source
         matches = matching_sources(entries, selector)
         if len(matches) != 1:
-            raise ValueError('Source introuvable ou sélecteur ambigu ; utilisez son ID dans --list-sources')
+            raise ValueError('Source not found or ambiguous selector; use its ID from --list-sources')
         index = matches[0]
         source = source_view(entries[index])
         if args.disable_source:
@@ -1274,70 +1277,70 @@ def manage_sources(root, args):
             if args.source_url is not None or args.source_kind is not None:
                 address = args.source_url or source['url']
                 if not address:
-                    raise ValueError('Une source ancienne sans URL exige --source-url')
+                    raise ValueError('A legacy source without URL requires --source-url')
                 kind, url = normalize_source_address(address, args.source_kind or 'auto')
                 other = matching_sources(entries, url)
                 if any(i != index for i in other):
-                    raise ValueError('Cette adresse appartient déjà à une autre source')
+                    raise ValueError('This address already belongs to another source')
                 source.update(kind=kind, url=url)
                 source.pop('query', None)  # Explicit replacement of the legacy search lead.
             if args.source_name is not None:
-                source['name'] = source_text(args.source_name, 'Nom', 240)
+                source['name'] = source_text(args.source_name, 'Name', 240)
             if args.source_note is not None:
                 source['notes'] = source_text(args.source_note, 'Note', empty=True)
         # Do not silently rewrite a legacy query if only its name/note/state changes.
         after[index] = source
-        message = 'Source mise à jour : '
+        message = 'Source updated: '
     backup = save_sources(root, entries, after)
     print(message + source['id'] + ' — ' + source['name'])
     if backup:
-        print('Sauvegarde privée : ' + str(backup))
-    print('Aucun appel à Codex. Les prochaines recherches utiliseront les sources actives ; '
-          'les éditions existantes ne sont pas réécrites.')
+        print('Private backup: ' + str(backup))
+    print('No Codex call. Future research runs will use the active sources; '
+          'existing editions are not rewritten.')
 
 
 def validate(value, schema=SCHEMA, where="edition"):
-    """Valide le sous-ensemble de JSON Schema employé ici, sans dépendance tierce."""
+    """Validate the JSON Schema subset used here, without third-party dependencies."""
     types = schema["type"]
     types = types if isinstance(types, list) else [types]
     if value is None and "null" in types:
         return
     typename = {dict: "object", list: "array", str: "string"}.get(type(value))
     if typename not in types:
-        raise ValueError(where + " : type incorrect")
+        raise ValueError(where + ": wrong type")
     if "enum" in schema and value not in schema["enum"]:
-        raise ValueError(where + " : valeur inconnue")
+        raise ValueError(where + ": unknown value")
     if isinstance(value, dict):
         if set(value) != set(schema["properties"]):
-            raise ValueError(where + " : champs absents ou inattendus")
+            raise ValueError(where + ": missing or unexpected fields")
         for key, child in schema["properties"].items():
             validate(value[key], child, where + "." + key)
     elif isinstance(value, list):
         if len(value) > 60:
-            raise ValueError(where + " : liste trop longue")
+            raise ValueError(where + ": list too long")
         for index, item in enumerate(value):
             validate(item, schema["items"], where + "[" + str(index) + "]")
     elif not value.strip() or len(value) > 12000 or "\x00" in value:
-        raise ValueError(where + " : texte vide, trop long ou invalide")
+        raise ValueError(where + ": empty, too long or invalid text")
 
 
 def validate_digest(digest, today):
     validate(digest)
     if len(digest["items"]) > 6 or not digest["coverage"]:
-        raise ValueError("Maximum six notices ; couverture obligatoire")
+        raise ValueError("At most six items; coverage is required")
     if digest["status"] == "ok" and not digest["items"]:
-        raise ValueError("Une édition ok doit contenir une notice")
+        raise ValueError("An ok edition must contain at least one item")
     if digest["status"] == "no_news" and digest["items"]:
-        raise ValueError("Une édition no_news ne doit pas contenir de notices")
+        raise ValueError("A no_news edition must not contain items")
     for item in digest["items"]:
         published = item["published_date"]
         if published is not None:
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published):
-                raise ValueError("Date attendue : YYYY-MM-DD")
+                raise ValueError("Expected date: YYYY-MM-DD")
             if date.fromisoformat(published) > today:
-                raise ValueError("Date de publication future")
+                raise ValueError("Publication date in the future")
         if not 1 <= len(item["sources"]) <= 8:
-            raise ValueError("Chaque notice doit comporter une à huit sources")
+            raise ValueError("Each item must have one to eight sources")
         for source in item["sources"]:
             safe_url(source["url"])
 
@@ -1682,7 +1685,7 @@ def english_date(value):
 def archive_time(name):
     """Return a genuine UTC timestamp, never a free-form path."""
     if not isinstance(name, str) or not re.fullmatch(ARCHIVE_PATTERN, name):
-        raise ValueError("Nom d'archive invalide")
+        raise ValueError("Invalid archive name")
     if name.endswith("-retrospective.html"):
         day = datetime.strptime(name[:8], "%Y%m%d")
         return day.replace(tzinfo=PARIS).astimezone(timezone.utc)
@@ -2050,24 +2053,24 @@ def demo_digest():
 def validate_record(record):
     """Validate a saved edition before rewriting any public HTML."""
     if not isinstance(record, dict):
-        raise ValueError("Une édition sauvegardée doit être un objet JSON")
+        raise ValueError("A saved edition must be a JSON object")
     for key in ('generated_at', 'window_start', 'archive', 'digest'):
         if key not in record:
-            raise ValueError("Édition sauvegardée incomplète : " + key)
+            raise ValueError("Incomplete saved edition: " + key)
     archive_time(record['archive'])
     generated = datetime.fromisoformat(record['generated_at'])
     start = datetime.fromisoformat(record['window_start'])
     if generated.tzinfo is None or start.tzinfo is None or start > generated:
-        raise ValueError("Dates incohérentes dans une édition sauvegardée")
+        raise ValueError("Inconsistent dates in a saved edition")
     # Existing records were created in Paris time; normalize for English labels.
     generated, start = generated.astimezone(PARIS), start.astimezone(PARIS)
     validate_digest(record['digest'], generated.date())
     if record['digest']['status'] == 'failed':
-        raise ValueError("Une recherche en échec ne peut pas être republiée")
+        raise ValueError("A failed research run cannot be republished")
     if record.get('retrospective'):
         validate_history_record(record)
     elif record['archive'].endswith('-retrospective.html'):
-        raise ValueError("Une archive rétrospective doit être identifiée comme telle")
+        raise ValueError("A retrospective archive must be marked as such")
     return generated, start
 
 
@@ -2090,26 +2093,26 @@ def render_saved(root, latest_override=None):
     public = output_directory(root, config)
     latest_path = root / 'private/latest.json'
     if latest_override is None and (not latest_path.is_file() or latest_path.is_symlink()):
-        raise ValueError("Aucune dernière édition sauvegardée. Utilisez --demo pour voir le gabarit, "
-                         "ou effectuez d'abord une recherche normale.")
+        raise ValueError("No saved latest edition. Use --demo to see the template, "
+                         "or run a normal research first.")
     latest = load(latest_path) if latest_override is None else latest_override
     validate_record(latest)
     records = {}
     for path in sorted((root / 'private').glob('edition-*.json')):
         if path.is_symlink():
-            raise ValueError("Lien symbolique interdit pour une édition : " + path.name)
+            raise ValueError("symbolic link not allowed for an edition: " + path.name)
         # A foreign JSON is not silently treated as an edition by its contents.
         name = path.name[len('edition-'):-len('.json')] + '.html'
         if not re.fullmatch(ARCHIVE_PATTERN, name):
-            logging.warning("Fichier non reconnu, laissé intact : %s", path.name)
+            logging.warning("Unrecognized file, left untouched: %s", path.name)
             continue
         record = load(path)
         validate_record(record)
         if record['archive'] != name:
-            raise ValueError("Nom incohérent dans l'édition : " + path.name)
+            raise ValueError("Inconsistent name in edition: " + path.name)
         records[name] = record
     if latest['archive'] in records and latest != records[latest['archive']]:
-        raise ValueError("latest.json et son édition archivée ne concordent pas ; aucune page modifiée")
+        raise ValueError("latest.json and its archived edition do not match; no page changed")
     records[latest['archive']] = latest
     archive_names = public_archive_names(list(records) +
                                          [p.name for p in (public / 'archives').glob('*.html')])
@@ -2130,8 +2133,8 @@ def render_saved(root, latest_override=None):
         atomic_copy(stage / 'browse.html', public / 'browse.html', 0o644)
         atomic_copy(stage / 'index.html', public / 'index.html', 0o644)
     if old_only:
-        logging.warning("%d archive(s) HTML sans données JSON : ancien rendu conservé", len(old_only))
-    logging.info("Rendu HTML actualisé : %s et %d archive(s) ; aucun appel à Codex", public / 'index.html', len(records))
+        logging.warning("%d HTML archive(s) without JSON data: previous rendering kept", len(old_only))
+    logging.info("HTML rendering updated: %s and %d archive(s); no Codex call", public / 'index.html', len(records))
     return len(records)
 
 
@@ -2185,9 +2188,9 @@ def merge_refresh(digest, editions):
 def build_prompt(root, now, previous, refresh=False):
     sources = source_prompt_entries(root)
     last = datetime.fromisoformat(previous.get("window_end", previous["generated_at"])) if previous else now - timedelta(days=1)
-    # Recouvrement et rattrapage global borné, pas de curseur exhaustif par compte X.
+    # Bounded overlap and global catch-up, not an exhaustive cursor per X account.
     if last.tzinfo is None or last > now:
-        raise ValueError("État précédent : date incohérente")
+        raise ValueError("Previous state: inconsistent date")
     requested_start = last - timedelta(hours=12)
     start = max(requested_start, now - timedelta(days=7))
     editions = same_day_editions(root, now) if refresh else []
@@ -2246,24 +2249,24 @@ def history_archive(day):
 def validate_history_record(record):
     """Structural/date checks only, never a factual verification of a source."""
     if record.get("retrospective") is not True:
-        raise ValueError("Édition historique non marquée comme rétrospective")
+        raise ValueError("Historical edition not marked as retrospective")
     day = date.fromisoformat(record["edition_date"])
     start, end = history_window(day)
     if (record["archive"] != history_archive(day)
             or datetime.fromisoformat(record["window_start"]) != start
             or datetime.fromisoformat(record["window_end"]) != end
             or record.get("language") != OUTPUT_LANGUAGE):
-        raise ValueError("Fenêtre ou nom d'archive historique incohérent")
+        raise ValueError("Inconsistent historical window or archive name")
     generated = datetime.fromisoformat(record["generated_at"])
     if generated.tzinfo is None or generated < end:
-        raise ValueError("Un jour historique doit être terminé avant la reconstruction")
+        raise ValueError("A historical day must be over before it is rebuilt")
     validate_digest(record["digest"], generated.astimezone(PARIS).date())
     if record["digest"]["status"] == "failed":
-        raise ValueError("Recherche historique inexploitable")
+        raise ValueError("Unusable historical research")
     for item in record["digest"]["items"]:
         # An undated lead cannot be assigned to a historical day reliably.
         if item["published_date"] != day.isoformat():
-            raise ValueError("Une notice historique doit porter une date établie correspondant au jour traité")
+            raise ValueError("A historical item must carry an established date matching the processed day")
     return start, end
 
 
@@ -2275,7 +2278,7 @@ def build_history_prompt(root, day, generated):
         edition = load(path)
         prior_end = datetime.fromisoformat(edition.get("window_end", edition["generated_at"]))
         if prior_end.tzinfo is None:
-            raise ValueError("Date précédente sans fuseau")
+            raise ValueError("Previous date has no time zone")
         # Do not leak newer editions into a historical assignment or discard an
         # old item just because a later daily edition mentioned the same source.
         if not start - timedelta(days=14) <= prior_end <= start:
@@ -2330,10 +2333,10 @@ def publish_history_record(root, record):
     public = output_directory(root, runtime_config(root))
     target = root / "private" / ("edition-" + record["archive"][:-5] + ".json")
     if target.is_symlink():
-        raise ValueError("Lien symbolique interdit pour une édition historique")
+        raise ValueError("symbolic link not allowed for a historical edition")
     if target.exists():
         if load(target) != record:
-            raise ValueError("Refus d'écraser une édition historique différente")
+            raise ValueError("Refusing to overwrite a different historical edition")
     else:
         atomic_write(target, dumps(record))
     state_path = root / "private/latest.json"
@@ -2363,20 +2366,20 @@ def bootstrap_month(root, max_days=None, now=None):
     """
     now = now or datetime.now(PARIS)
     if now.tzinfo is None:
-        raise ValueError("Une date avec fuseau est nécessaire")
+        raise ValueError("A date with a time zone is required")
     now = now.astimezone(PARIS)
     if max_days is not None and (type(max_days) is not int or not 1 <= max_days <= 31):
-        raise ValueError("max_days doit être entre 1 et 31")
+        raise ValueError("max_days must be between 1 and 31")
     path = root / "private/bootstrap-month.json"
     if path.is_symlink():
-        raise ValueError("Le suivi de l'historique ne doit pas être un lien symbolique")
+        raise ValueError("symbolic link not allowed: history tracking file")
     if path.exists():
         plan = load(path)
         if not isinstance(plan, dict) or plan.get("version") != 1:
-            raise ValueError("Plan historique non reconnu")
+            raise ValueError("Unrecognized history plan")
         first, stop = date.fromisoformat(plan["start_date"]), date.fromisoformat(plan["end_date_exclusive"])
         if first != previous_month(stop) or stop > now.date():
-            raise ValueError("Bornes incohérentes dans le plan historique")
+            raise ValueError("Inconsistent bounds in the history plan")
     else:
         stop = now.date()
         first = previous_month(stop)
@@ -2388,20 +2391,20 @@ def bootstrap_month(root, max_days=None, now=None):
     plan["completed"] = completed
     total = (stop - first).days
     used = 0
-    logging.info("Historique : %s au %s inclus (%d jours). Un appel Codex par jour manquant.",
+    logging.info("History: %s to %s inclusive (%d days). One Codex call per missing day.",
                  first, stop - timedelta(days=1), total)
     for offset in range(total):
         day = first + timedelta(days=offset)
         archive = history_archive(day)
         saved = root / "private" / ("edition-" + archive[:-5] + ".json")
         if saved.is_symlink():
-            raise ValueError("Lien symbolique interdit dans l'historique")
+            raise ValueError("symbolic link not allowed in history")
         if saved.exists():
             record = load(saved)
             validate_record(record)
             if record.get("edition_date") != day.isoformat() or record["archive"] != archive:
-                raise ValueError("Jour incorrect dans l'archive historique sauvegardée")
-            logging.info("Historique %s : résultat sauvegardé réutilisé, sans appel Codex", day)
+                raise ValueError("Wrong day in the saved historical archive")
+            logging.info("History %s: saved result reused, no Codex call", day)
         elif max_days is not None and used >= max_days:
             # Later saved dates are still counted and restored below.
             continue
@@ -2426,16 +2429,16 @@ def bootstrap_month(root, max_days=None, now=None):
         plan["complete"] = len(completed) == total
         plan["updated_at"] = datetime.now(PARIS).isoformat()
         atomic_write(path, dumps(plan))
-        logging.info("Historique : %d/%d jours traités ; %s : %s", len(completed), total,
+        logging.info("History: %d/%d days processed; %s: %s", len(completed), total,
                      day, record["digest"]["status"])
     plan["complete"] = len(completed) == total
     plan["updated_at"] = datetime.now(PARIS).isoformat()
     atomic_write(path, dumps(plan))
     if plan["complete"]:
-        logging.info("Historique terminé. Les couvertures partielles restent explicitement signalées.")
+        logging.info("History complete. Partial coverage remains explicitly flagged.")
     else:
-        logging.info("Historique interrompu au plafond demandé : %d/%d jours traités. "
-                     "Relancez --bootstrap-month pour reprendre les mêmes dates.", len(completed), total)
+        logging.info("History stopped at the requested cap: %d/%d days processed. "
+                     "Run --bootstrap-month again to resume the same dates.", len(completed), total)
     return plan["complete"]
 
 
@@ -2443,20 +2446,20 @@ def run_codex(root, config, prompt, work, logbase, output_schema=SCHEMA):
     env = os.environ.copy()
     additions = config.get("extra_path", [])
     if not isinstance(additions, list) or any(not isinstance(p, str) for p in additions):
-        raise ValueError("extra_path doit être une liste de répertoires")
+        raise ValueError("extra_path must be a list of directories")
     env["PATH"] = os.pathsep.join(
         [os.path.expanduser(p) for p in additions] + [env.get("PATH", ""), "/usr/local/bin"])
     executable = shutil.which(os.path.expanduser(config["codex_bin"]), path=env["PATH"])
     if not executable:
-        raise RuntimeError("Codex introuvable ; utilisez --codex-bin ou --extra-path")
+        raise RuntimeError("Codex not found; use --codex-bin or --extra-path")
     timeout = config["timeout_seconds"]
     if type(timeout) is not int or not 30 <= timeout <= 7200:
-        raise ValueError("timeout_seconds doit être un entier entre 30 et 7200")
+        raise ValueError("timeout_seconds must be an integer between 30 and 7200")
     schema = work / "schema.json"
     response = work / "response.json"
     response.unlink(missing_ok=True)
     schema.write_text(dumps(output_schema), encoding="utf-8")
-    # Le CLI écrit la sortie finale avec -o ; l'agent n'a pas de droit d'écriture.
+    # The CLI writes the final output with -o; the agent has no write access.
     command = [executable, "--search", "exec", "--skip-git-repo-check",
                "--sandbox", "read-only", "-c", 'approval_policy="never"',
                "--ephemeral", "--json", "--color", "never",
@@ -2464,7 +2467,7 @@ def run_codex(root, config, prompt, work, logbase, output_schema=SCHEMA):
     if config.get("model"):
         command += ["--model", config["model"]]
     command += ["-"]
-    logging.info("Recherche Codex ; journaux : %s.*", logbase)
+    logging.info("Codex research; logs: %s.*", logbase)
     events = Path(str(logbase) + ".events.jsonl")
     with events.open("wb") as out, Path(str(logbase) + ".stderr.log").open("wb") as err:
         process = subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.PIPE,
@@ -2472,7 +2475,7 @@ def run_codex(root, config, prompt, work, logbase, output_schema=SCHEMA):
         try:
             process.communicate(prompt.encode("utf-8"), timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            # Termine aussi les éventuels descendants du processus.
+            # Also terminate any descendants of the process.
             try:
                 os.killpg(process.pid, signal.SIGTERM)
                 process.communicate(timeout=10)
@@ -2481,13 +2484,13 @@ def run_codex(root, config, prompt, work, logbase, output_schema=SCHEMA):
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.communicate()
-            raise RuntimeError("Exécution Codex interrompue ou délai dépassé")
+            raise RuntimeError("Codex run interrupted or timed out")
     if process.returncode:
-        raise RuntimeError("Codex a échoué (code %s) ; voir %s.stderr.log" % (process.returncode, logbase))
+        raise RuntimeError("Codex failed (code %s); see %s.stderr.log" % (process.returncode, logbase))
     if not response.exists():
-        raise RuntimeError("Codex n'a pas produit de réponse JSON")
-    # Échoue prudemment si aucun événement de recherche web terminée n'est visible.
-    # Ce contrôle ne garantit ni couverture complète ni vérification des faits.
+        raise RuntimeError("Codex produced no JSON response")
+    # Fail safe if no completed web search event is visible.
+    # This check guarantees neither complete coverage nor fact checking.
     web_seen = False
     with events.open(encoding="utf-8") as stream:
         for line in stream:
@@ -2500,8 +2503,8 @@ def run_codex(root, config, prompt, work, logbase, output_schema=SCHEMA):
                     and item.get("type") == "web_search"):
                 web_seen = True
     if not web_seen:
-        raise RuntimeError("Aucun événement web_search terminé : édition non publiée. "
-                           "Vérifier les journaux et la compatibilité de votre CLI.")
+        raise RuntimeError("No completed web_search event: edition not published. "
+                           "Check the logs and your CLI's compatibility.")
     return load(response)
 
 
@@ -2595,8 +2598,8 @@ def update(root, refresh=False):
             and previous.get("language") == OUTPUT_LANGUAGE
             and previous.get("output_dir") == str(public)
             and (public / "index.html").exists()):
-        logging.info("Une édition valide existe déjà aujourd'hui ; aucun appel à Codex. "
-                     "Utiliser --force pour relancer la recherche")
+        logging.info("A valid edition already exists today; no Codex call. "
+                     "Use --force to run the research again")
         return
     prompt, start, x_feeds = build_prompt(root, now, previous, refresh=refresh)
     # Repository creation can precede indexing, public visibility, or discussion.
@@ -2642,11 +2645,11 @@ def update(root, refresh=False):
             logbase.with_name(stem + '-review'))
     validate_digest(digest, now.date())
     if digest["status"] == "failed":
-        raise RuntimeError("Recherche inexploitable : " + digest["summary"])
+        raise RuntimeError("Unusable research: " + digest["summary"])
     if refresh:
         digest = merge_refresh(digest, same_day_editions(root, now))
         validate_digest(digest, now.date())
-    # Pas de suppression mécanique : les corrections peuvent reprendre les mêmes URL.
+    # No mechanical deduplication: corrections may reuse the same URLs.
     archive_name = stem + ".html"
     record = {"generated_at": now.isoformat(), "window_start": start.isoformat(),
               "archive": archive_name, "digest": digest,
@@ -2657,8 +2660,8 @@ def update(root, refresh=False):
     render_saved(root, latest_override=record)
     atomic_write(state_path, dumps(record))
     atomic_write(root / "private/last_attempt.json", dumps({"at": now.isoformat(), "status": "success"}))
-    logging.info("Page mise à jour : %s ; état : %s", public / "index.html", digest["status"])
-    # Rotation des seuls journaux Codex appartenant à ce script, après un succès.
+    logging.info("Page updated: %s; status: %s", public / "index.html", digest["status"])
+    # Rotate only this script's own Codex logs, after a success.
     cutoff = now.timestamp() - 30 * 86400
     for pattern in ["*.events.jsonl", "*.stderr.log"]:
         for path in logs_directory(root, config).glob(pattern):
@@ -2670,41 +2673,41 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private-dir", "--root", dest="root", type=Path,
                         required=True,
-                        help="Dossier des données privées (obligatoire)")
-    parser.add_argument("--init", action="store_true", help="Initialiser sans appel à Codex")
+                        help="Private directory (required)")
+    parser.add_argument("--init", action="store_true", help="Initialize without calling Codex")
     parser.add_argument("--output-dir", type=str,
-                        help="Dossier des pages HTML (remplace output_dir dans config.json)")
+                        help="Public HTML directory (overrides output_dir in settings.json)")
     parser.add_argument("--logs-dir", default="logs",
-                        help="Dossier des journaux Codex (défaut : logs sous le dossier privé)")
+                        help="Codex logs directory (default: logs under the private directory)")
     parser.add_argument("--codex-bin", default="codex",
-                        help="Exécutable Codex (défaut : codex dans PATH)")
-    parser.add_argument("--model", default="", help="Modèle Codex (défaut : celui de Codex)")
+                        help="Codex executable (default: codex in PATH)")
+    parser.add_argument("--model", default="", help="Codex model (default: Codex's own)")
     parser.add_argument("--extra-path", action="append", default=[], metavar="DIR",
-                        help="Répertoire à ajouter à PATH ; option répétable")
+                        help="Directory to add to PATH; repeatable")
     parser.add_argument("--timeout-seconds", type=int, default=1800,
-                        help="Délai maximal Codex, de 30 à 7200 secondes (défaut : 1800)")
+                        help="Codex timeout, 30 to 7200 seconds (default: 1800)")
     parser.add_argument("--migrate-from", type=Path,
-                        help="Avec --init : importer les données d'une ancienne installation sans les supprimer")
-    parser.add_argument("--demo", action="store_true", help="Créer demo.html dans output_dir sans réseau ni appel au modèle")
+                        help="With --init: import data from an older installation without deleting it")
+    parser.add_argument("--demo", action="store_true", help="Create demo.html in output_dir without network or model calls")
     parser.add_argument("--render-only", "--rebuild-html", action="store_true", dest="render_only",
-                        help="Refaire le HTML de la dernière édition et des archives JSON, sans appel à Codex")
+                        help="Rebuild the HTML of the latest edition and JSON archives, without calling Codex")
     parser.add_argument("--force", "--refresh", action="store_true", dest="refresh",
-                        help="Relancer la recherche Codex même si une édition existe aujourd'hui (appels API possibles)")
+                        help="Run the Codex research again even if an edition exists today (may make API calls)")
     parser.add_argument("--bootstrap-month", action="store_true",
-                        help="Reconstruire le mois glissant précédent, jour par jour, puis créer l'édition courante ; reprise automatique")
+                        help="Rebuild the previous rolling month day by day, then create the current edition; resumes automatically")
     parser.add_argument("--max-history-days", type=int,
-                        help="Avec --bootstrap-month : plafonner les nouveaux appels historiques de ce lancement")
+                        help="With --bootstrap-month: cap the new historical calls of this run")
     source_actions = parser.add_mutually_exclusive_group()
-    source_actions.add_argument("--list-sources", action="store_true", help="Lister les sources et leurs identifiants, sans réseau")
-    source_actions.add_argument("--add-source", nargs="?", const="", metavar="URL_OU_COMPTE",
-                                help="Ajouter une URL ou @compte ; sans argument : saisie interactive")
-    source_actions.add_argument("--update-source", metavar="ID_OU_URL", help="Modifier le nom, l'adresse, le type ou la note d'une source")
-    source_actions.add_argument("--disable-source", metavar="ID_OU_URL", help="Désactiver une source sans la supprimer")
-    source_actions.add_argument("--enable-source", metavar="ID_OU_URL", help="Réactiver une source")
-    parser.add_argument("--source-name", help="Avec --add-source ou --update-source : nom de la source")
-    parser.add_argument("--source-note", help="Avec --add-source ou --update-source : instructions de sélection ; chaîne vide pour effacer")
-    parser.add_argument("--source-kind", choices=SOURCE_KINDS, help="Type de source ; détection automatique par défaut")
-    parser.add_argument("--source-url", help="Avec --update-source : nouvelle URL ou nouvel identifiant")
+    source_actions.add_argument("--list-sources", action="store_true", help="List sources and their IDs, without network")
+    source_actions.add_argument("--add-source", nargs="?", const="", metavar="URL_OR_ACCOUNT",
+                                help="Add a URL or @account; without argument: interactive input")
+    source_actions.add_argument("--update-source", metavar="ID_OR_URL", help="Change the name, address, type or note of a source")
+    source_actions.add_argument("--disable-source", metavar="ID_OR_URL", help="Disable a source without deleting it")
+    source_actions.add_argument("--enable-source", metavar="ID_OR_URL", help="Re-enable a source")
+    parser.add_argument("--source-name", help="With --add-source or --update-source: source name")
+    parser.add_argument("--source-note", help="With --add-source or --update-source: selection instructions; empty string to clear")
+    parser.add_argument("--source-kind", choices=SOURCE_KINDS, help="Source type; detected automatically by default")
+    parser.add_argument("--source-url", help="With --update-source: new URL or new handle")
     twitter_auth = parser.add_mutually_exclusive_group()
     twitter_auth.add_argument('--twitter-token-file', type=Path,
                               help='Private 0600 text file containing only the X Bearer Token')
@@ -2716,7 +2719,7 @@ def main(argv=None):
                         help='Maximum X post reads per research window (default: 30)')
     args = parser.parse_args(argv)
     if not 30 <= args.timeout_seconds <= 7200:
-        parser.error("--timeout-seconds doit être compris entre 30 et 7200")
+        parser.error("--timeout-seconds must be between 30 and 7200")
     RUNTIME_OPTIONS.update(output_dir=args.output_dir, logs_dir=args.logs_dir,
                            codex_bin=args.codex_bin, model=args.model,
                            extra_path=args.extra_path, timeout_seconds=args.timeout_seconds)
@@ -2729,27 +2732,27 @@ def main(argv=None):
     sources_mode = (args.list_sources or args.add_source is not None or args.update_source is not None
                     or args.disable_source is not None or args.enable_source is not None)
     if args.refresh and (args.init or args.demo or args.render_only or args.bootstrap_month or sources_mode):
-        parser.error("--force/--refresh est une recherche distincte ; ne pas combiner avec une autre action")
+        parser.error("--force/--refresh is a separate research run; do not combine it with another action")
     if sources_mode and (args.init or args.demo or args.render_only or args.bootstrap_month):
-        parser.error("La gestion des sources est une action hors ligne distincte ; ne pas la combiner avec une édition ou --init")
+        parser.error("Source management is a separate offline action; do not combine it with an edition or --init")
     if any(value is not None for value in (args.source_name, args.source_note, args.source_kind)):
         if args.add_source is None and args.update_source is None:
-            parser.error("--source-name, --source-note et --source-kind exigent --add-source ou --update-source")
+            parser.error("--source-name, --source-note and --source-kind require --add-source or --update-source")
     if args.source_url is not None and args.update_source is None:
-        parser.error("--source-url exige --update-source")
+        parser.error("--source-url requires --update-source")
     if args.update_source is not None and all(value is None for value in
             (args.source_name, args.source_note, args.source_kind, args.source_url)):
-        parser.error("--update-source exige au moins un champ à modifier")
+        parser.error("--update-source requires at least one field to change")
     if args.bootstrap_month and (args.init or args.demo or args.render_only):
-        parser.error("--bootstrap-month ne se combine pas avec --init, --demo ou --render-only")
+        parser.error("--bootstrap-month cannot be combined with --init, --demo or --render-only")
     if args.max_history_days is not None:
         if not args.bootstrap_month or not 1 <= args.max_history_days <= 31:
-            parser.error("--max-history-days exige --bootstrap-month et un entier entre 1 et 31")
+            parser.error("--max-history-days requires --bootstrap-month and an integer between 1 and 31")
     if args.render_only and (args.init or args.demo):
-        parser.error("--render-only ne se combine pas avec --init ou --demo")
+        parser.error("--render-only cannot be combined with --init or --demo")
     if args.migrate_from is not None and not args.init:
-        parser.error("--migrate-from doit être employé avec --init")
-    os.umask(0o077)  # Données privées par défaut ; seuls les fichiers HTML sont 0644.
+        parser.error("--migrate-from must be used with --init")
+    os.umask(0o077)  # Private by default; only HTML files are 0644.
     root = args.root.expanduser().resolve()
     try:
         RUNTIME_OPTIONS["output_dir"] = str(output_directory(root, runtime_config(root)))
@@ -2758,7 +2761,7 @@ def main(argv=None):
         else:
             public = initialize(root, output_dir=args.output_dir)
     except (OSError, ValueError, RuntimeError) as exc:
-        print("Initialisation impossible : " + str(exc), file=sys.stderr)
+        print("Initialization failed: " + str(exc), file=sys.stderr)
         return 1
     if TWITTER_OPTIONS['credentials']:
         credential_path = TWITTER_OPTIONS['credentials'].resolve()
@@ -2770,20 +2773,20 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(sys.stdout)], force=True)
     if args.migrate_from is not None:
-        logging.info("Migration : %d fichiers copiés ; originaux conservés.", copied)
+        logging.info("Migration: %d files copied; originals kept.", copied)
     if "htdocs" in root.parts:
-        logging.warning("Données privées sous htdocs : %s. Un .htaccess 'Require all denied' "
-                        "est installé, mais son application par le serveur N'EST PAS vérifiée. "
-                        "Apache doit autoriser cette directive ; Nginx nécessite un blocage "
-                        "dans sa configuration. Ne déployez pas ces données sans protection HTTP.", root)
+        logging.warning("Private directory under htdocs: %s. A 'Require all denied' .htaccess "
+                        "is installed, but its enforcement by the server is NOT verified. "
+                        "Apache must allow this directive; Nginx needs a block "
+                        "in its configuration. Do not deploy these data without HTTP protection.", root)
     if args.init:
-        logging.info("Données privées : %s ; HTML anglais : %s ; aucune tâche cron installée", root, public)
+        logging.info("Private directory: %s; public HTML directory: %s; no cron job installed", root, public)
         return 0
     with (root / "private/run.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            logging.info("Une exécution est déjà en cours ; aucune modification effectuée")
+            logging.info("A run is already in progress; nothing changed")
             return 2 if sources_mode else 0
         try:
             if sources_mode:
@@ -2792,7 +2795,7 @@ def main(argv=None):
                 now = datetime.now(PARIS)
                 digest = demo_digest()
                 atomic_write(public / "demo.html", page(digest, now, now, [], demo=True), mode=0o644)
-                logging.info("Démonstration : %s", public / "demo.html")
+                logging.info("Demo: %s", public / "demo.html")
             elif args.render_only:
                 render_saved(root)
             elif args.bootstrap_month:
@@ -2806,14 +2809,14 @@ def main(argv=None):
                 update(root, refresh=args.refresh)
             return 0
         except Exception as exc:
-            logging.exception("Échec : %s", exc)
+            logging.exception("Failure: %s", exc)
             # A rendering failure is not a failed research attempt.
             if not args.render_only and not sources_mode:
                 try:
                     atomic_write(root / "private/last_attempt.json", dumps({
                         "at": datetime.now(PARIS).isoformat(), "status": "failed", "error": str(exc)}))
                 except OSError:
-                    logging.exception("Impossible d'écrire l'état d'échec")
+                    logging.exception("Could not write the failure state")
             return 1
 
 

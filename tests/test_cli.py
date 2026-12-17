@@ -19,6 +19,9 @@ class CliTests(unittest.TestCase):
             self.assertTrue((base / "html/demo.html").is_file())
             self.assertEqual(aim.main(common + ["--output-dir", str(base / "override")]), 0)
             self.assertTrue((base / "override/demo.html").is_file())
+            (root / "settings.json").write_text('{"output_dir": "../preferred"}')
+            self.assertEqual(aim.main(common), 0)
+            self.assertTrue((base / "preferred/demo.html").is_file())
 
     def test_stale_configuration_is_ignored_and_preserved(self):
         with tempfile.TemporaryDirectory() as directory, \

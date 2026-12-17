@@ -8,8 +8,6 @@ research and synthesize them, and publishes static HTML pages with an archive.
 
 AIM requires Python 3.9 or later on a Unix-like system and the Codex CLI. The
 script uses only the standard library. It is released under the [MIT licence](LICENSE).
-The tab icon `favicon.png` adapts the icon of the
-[automath wiki](https://automath.dma.ens.fr/) and is not covered by the MIT licence.
 
 ## Local settings
 
@@ -20,21 +18,22 @@ directory, outside the repository and outside the published site:
 site/
 ├── htdocs/aim/          public pages, served at /aim/
 └── aim-private/         owner-only (0700)
-    ├── config.json      {"output_dir": "../htdocs/aim"}
+    ├── settings.json    {"output_dir": "../htdocs/aim"}
     ├── sources.json     research sources, created by --init
     ├── cron.log         log of the last runs (0600)
     └── …                saved editions, Codex logs, optional X credentials
 ```
 
-[`config.example.json`](config.example.json) shows the only saved setting, the
-public target. Relative targets are resolved from the private directory.
+[`settings.example.json`](settings.example.json) shows the only saved setting,
+the public target. Relative targets are resolved from the private directory.
+Older installations may keep the same content in `config.json`.
 
 ```sh
 git clone https://github.com/djalilchafai/aim.git /absolute/path/to/aim
 install -d -m 0700 /absolute/path/to/site/aim-private
-install -m 0600 /absolute/path/to/aim/config.example.json /absolute/path/to/site/aim-private/config.json
-/usr/bin/python3 /absolute/path/to/aim/aim-cron.py --init --private-dir /absolute/path/to/site/aim-private
-/usr/bin/python3 /absolute/path/to/aim/aim-cron.py --demo --private-dir /absolute/path/to/site/aim-private
+install -m 0600 /absolute/path/to/aim/settings.example.json /absolute/path/to/site/aim-private/settings.json
+/usr/bin/python3 /absolute/path/to/aim/aim.py --init --private-dir /absolute/path/to/site/aim-private
+/usr/bin/python3 /absolute/path/to/aim/aim.py --demo --private-dir /absolute/path/to/site/aim-private
 ```
 
 `--demo` writes a fictional `demo.html` without network or model calls.
@@ -42,7 +41,7 @@ install -m 0600 /absolute/path/to/aim/config.example.json /absolute/path/to/site
 ## Daily publication with cron
 
 [`aim-cron.sh`](aim-cron.sh) takes the private directory and passes any other
-options to `aim-cron.py`. Adapt [`crontab.example`](crontab.example) and add it
+options to `aim.py`. Adapt [`crontab.example`](crontab.example) and add it
 with `crontab -e`:
 
 ```cron
@@ -69,7 +68,7 @@ Mastodon sources can be kept as research leads, but are not currently collected
 through a direct API feed.
 
 ```sh
-python3 aim-cron.py --help
+python3 aim.py --help
 ```
 
 Keep private configuration, state, and logs outside the public HTML directory
@@ -89,7 +88,7 @@ After changing the webpage interface, use `--render-only` to rebuild the latest 
 archive pages, and archive browser from saved editions without calling Codex:
 
 ```sh
-python3 aim-cron.py --render-only --private-dir /path/to/private-data --output-dir /path/to/html
+python3 aim.py --render-only --private-dir /path/to/private-data --output-dir /path/to/html
 ```
 
 `--render-only` and `--rebuild-html` are aliases. A saved edition is required.
@@ -104,7 +103,7 @@ allow fresh entries to replace older ones, including corrections. Earlier
 editions remain archived, with the normal Twitter budget checks:
 
 ```sh
-python3 aim-cron.py --force --private-dir /path/to/private-data --output-dir /path/to/html
+python3 aim.py --force --private-dir /path/to/private-data --output-dir /path/to/html
 ```
 
 Include your usual Twitter options when refreshing with X coverage. Refreshing
@@ -130,7 +129,7 @@ Additional execution options are `--codex-bin` (default: `codex` in PATH),
 and `--timeout-seconds` (default: 1800, allowed: 30–7200). Repeat your options
 in cron and on each manual run. The inherited PATH is used unless extended with
 `--extra-path`; executable locations are no longer detected and saved at initialization.
-Put the public HTML target in the private directory's `config.json`, for example
+Put the public HTML target in the private directory's `settings.json`, for example
 `{"output_dir": "../htdocs/aim"}`. Relative targets are resolved from the private
 directory. `--output-dir` overrides the saved path for one run. The other keys in
 older configurations are only used by `--migrate-from` to locate source data.
@@ -218,7 +217,7 @@ chmod 600 /path/to/private-data/twitter.token
 Enable collection on each research run, including in your cron command:
 
 ```sh
-python3 aim-cron.py --private-dir /path/to/private-data --output-dir /path/to/html \
+python3 aim.py --private-dir /path/to/private-data --output-dir /path/to/html \
   --twitter-token-file /path/to/private-data/twitter.token \
   --twitter-monthly-budget 500 --twitter-max-posts 30
 ```
