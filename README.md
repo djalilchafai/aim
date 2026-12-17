@@ -1,10 +1,56 @@
-# aimaths
+# AIM · AI & Maths Watch
 
-An English-language AI and mathematics research digest, generated with Codex
-and published as HTML by a standalone Python script.
+AIM publishes an English-language daily digest of research news on AI for
+mathematics. A standalone Python script collects sources, asks the Codex CLI to
+research and synthesize them, and publishes static HTML pages with an archive.
 
-Requires Python 3.9 or later on a Unix-like system and the Codex CLI for research
-and synthesis. The Python script uses only the standard library.
+![AIM layout preview built with --demo, with fictional content](docs/screenshot.png)
+
+AIM requires Python 3.9 or later on a Unix-like system and the Codex CLI. The
+script uses only the standard library. It is released under the [MIT licence](LICENSE).
+
+## Local settings
+
+Configuration, state, credentials and logs stay in an owner-only private
+directory, outside the repository and outside the published site:
+
+```text
+site/
+├── htdocs/aim/          public pages, served at /aim/
+└── aim-private/         owner-only (0700)
+    ├── config.json      {"output_dir": "../htdocs/aim"}
+    ├── sources.json     research sources, created by --init
+    ├── cron.log         log of the last runs (0600)
+    └── …                saved editions, Codex logs, optional X credentials
+```
+
+[`config.example.json`](config.example.json) shows the only saved setting, the
+public target. Relative targets are resolved from the private directory.
+
+```sh
+git clone https://github.com/djalilchafai/aim.git /absolute/path/to/aim
+install -d -m 0700 /absolute/path/to/site/aim-private
+install -m 0600 /absolute/path/to/aim/config.example.json /absolute/path/to/site/aim-private/config.json
+/usr/bin/python3 /absolute/path/to/aim/aim-cron.py --init --private-dir /absolute/path/to/site/aim-private
+/usr/bin/python3 /absolute/path/to/aim/aim-cron.py --demo --private-dir /absolute/path/to/site/aim-private
+```
+
+`--demo` writes a fictional `demo.html` without network or model calls.
+
+## Daily publication with cron
+
+[`aim-cron.sh`](aim-cron.sh) takes the private directory and passes any other
+options to `aim-cron.py`. Adapt [`crontab.example`](crontab.example) and add it
+with `crontab -e`:
+
+```cron
+31 6 * * * /absolute/path/to/aim/aim-cron.sh /absolute/path/to/site/aim-private --codex-bin /absolute/path/bin/codex >> /absolute/path/to/site/aim-private/cron.log 2>&1
+```
+
+If the web server is another machine, append your synchronization command to
+the same line, for example `; unison PROFILE -batch`.
+
+## Research and options
 
 Before daily or historical synthesis, the script reads configured Bluesky feeds
 through the public API without credentials, including handles in legacy source
@@ -22,8 +68,6 @@ through a direct API feed.
 
 ```sh
 python3 aim-cron.py --help
-python3 aim-cron.py --init --private-dir /path/to/private-data --output-dir /path/to/html
-python3 aim-cron.py --private-dir /path/to/private-data --output-dir /path/to/html
 ```
 
 Keep private configuration, state, and logs outside the public HTML directory
@@ -84,13 +128,11 @@ Additional execution options are `--codex-bin` (default: `codex` in PATH),
 and `--timeout-seconds` (default: 1800, allowed: 30–7200). Repeat your options
 in cron and on each manual run. The inherited PATH is used unless extended with
 `--extra-path`; executable locations are no longer detected and saved at initialization.
-Existing `config.json` files are retained but ignored during ordinary runs.
-Only `--migrate-from` reads the old source configuration to locate files to import;
-it does not copy that configuration to the destination.
+Put the public HTML target in the private directory's `config.json`, for example
+`{"output_dir": "../htdocs/aim"}`. Relative targets are resolved from the private
+directory. `--output-dir` overrides the saved path for one run. The other keys in
+older configurations are only used by `--migrate-from` to locate source data.
 
-For a daily cron run, adapt the paths in [crontab.example](crontab.example),
-initialize the directories once, then paste its cron entry into `crontab -e`.
-The schedule uses the cron daemon's local timezone.
 
 ## Codex model-cache errors
 
@@ -98,7 +140,7 @@ If a private `*.stderr.log` contains
 `failed to load models cache: missing field base_instructions` (with backticks
 around the field name in the actual message), Codex could not read its cached
 model metadata. This message alone does not establish that synthesis failed:
-aimaths checks the Codex exit status and validates its output separately.
+AIM checks the Codex exit status and validates its output separately.
 
 Check the executable selected by cron, including any `--codex-bin` or
 `--extra-path` options, and run that executable with `--version`. Different
@@ -106,7 +148,7 @@ Codex clients sharing a home directory may expect different cache formats.
 Matching version numbers alone do not rule out a cache schema incompatibility.
 
 To try regenerating the cache, first stop Codex clients and pause overlapping
-aimaths research runs. Move the cache aside, preserving a backup:
+AIM research runs. Move the cache aside, preserving a backup:
 
 ```sh
 mv "${CODEX_HOME:-$HOME/.codex}/models_cache.json" \
@@ -115,7 +157,7 @@ mv "${CODEX_HOME:-$HOME/.codex}/models_cache.json" \
 
 Restart Codex, then check the next research run's private logs. If the same
 error returns, regeneration did not resolve the schema incompatibility; check
-the CLI and any editor integration for compatible updates. Aimaths does not
+the CLI and any editor integration for compatible updates. AIM does not
 modify Codex's shared cache or insert missing model instructions.
 
 ## Priority research announcements
