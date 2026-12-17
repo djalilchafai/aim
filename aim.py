@@ -1578,6 +1578,58 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline
  .month-layout{display:block}.archive-edition{break-inside:avoid}.masthead{position:static}}
 """
 
+PAGE_CSS += r"""
+/* Compact layout: denser header, entries and footer (as in TCW). */
+.masthead-inner{min-height:0;padding-top:6px;padding-bottom:6px}
+input,select{min-height:32px;padding:5px 10px}
+.nav .edition-pager a,.edition-pager span{height:30px}
+.hero{padding:12px 0 6px}
+.dek{font-size:13px;line-height:1.5}
+h1{font-size:clamp(1.4rem,2.6vw,1.8rem);margin:0 0 4px}
+.section-header{margin:0 0 8px;gap:8px}
+.controls button{min-height:26px;padding:3px 9px}
+.stories{gap:5px}
+.notice{border-radius:6px}
+.notice-summary{grid-template-columns:22px minmax(0,1fr) 22px;gap:10px;padding:8px 14px}
+.notice[open]>.notice-summary{padding-bottom:8px}
+.notice-number{font-size:11px;padding-top:2px}
+.notice-title{font-size:17px;line-height:1.3}
+.notice-meta{margin-top:2px;gap:2px 11px}
+.toggle-icon{width:22px;height:22px;font-size:17px;margin-top:0}
+.notice-body{margin:0 14px 0 46px;padding:12px 0 14px;font-size:14px;line-height:1.65}
+.story-abstract{font-size:15px}
+.relevance{margin-top:14px}
+.evidence{margin:14px 0;padding:10px 14px}
+.sources-list{gap:5px}
+.sources-list a{padding:4px 11px;align-items:center}
+.source-domain{display:inline;margin:0 0 0 10px}
+.item-tools{margin-top:10px}
+.supplement{margin-top:14px}
+.utility>summary{padding:8px 0}
+.utility-body{padding:0 0 12px}
+.footer{padding:12px 0 20px}
+.footer p{margin:0}
+.eyebrow{margin:0 0 4px}
+.archive-toolbar{padding:10px 14px;gap:10px}
+.archive-toolbar label{margin-bottom:3px}
+.month-jumps{margin:10px 0 14px}
+.month-jumps a{padding:3px 11px}
+.archive-month{margin:0 0 18px}.archive-month h2{font-size:20px;margin:0 0 8px}
+.month-layout{gap:14px}
+.calendar-card{padding:9px}
+.month-calendar caption{padding:0 0 6px}
+.month-calendar th{padding-bottom:4px}
+.month-calendar td{height:27px;padding:1px}
+.month-calendar a{line-height:23px}
+.archive-results{gap:5px}
+.archive-edition>summary{padding:7px 14px}
+.archive-edition small{display:inline;margin:0 0 0 8px}
+.archive-edition-body{padding:0 14px 10px}
+.archive-titles{gap:7px;margin-top:8px}
+@media(max-width:640px){.hero{padding:10px 0 4px}.notice-summary{padding:8px 10px;gap:8px}
+ .notice-title{font-size:16px}.notice-body{margin:0 10px}}
+"""
+
 # Progressive enhancement only: the native disclosure panels work without JS.
 # No untrusted research text is interpolated into this script.
 PAGE_JS = """
@@ -2027,10 +2079,10 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         parts.append('</ul>' + ('</details>' if len(archive_names) > 30 else '') + '</div></details>')
     parts += ['</div>',
               '</main><footer class="footer">',
-              '<p><strong>Automated digest, not independently reviewed. Proofs are not certified.</strong></p>',
-              '<p>Generated on ' + e(stamp) + '. Dates are shown in Europe/Paris time.</p>',
-              '<p>Automated checks cover data structure and HTML escaping only; '
-              'facts, links and scientific assessments still require verification.</p>',
+              '<p title="Automated checks cover data structure and HTML escaping only; '
+              'facts, links and scientific assessments still require verification.">'
+              '<strong>Automated digest, not independently reviewed; proofs are not certified.</strong> '
+              'Generated on ' + e(stamp) + ' (Europe/Paris time).</p>',
               '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
 
