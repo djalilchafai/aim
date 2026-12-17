@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""English-language AI/maths watch for cron; Python >= 3.9, standard library only.
+"""English-language AI/maths watch for cron; Python >= 3.11, standard library only.
 
 Codex performs the research and the synthesis; this program validates their
 structure, writes the public HTML, and keeps sources, state and logs in a
