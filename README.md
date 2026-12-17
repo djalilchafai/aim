@@ -8,6 +8,8 @@ research and synthesize them, and publishes static HTML pages with an archive.
 
 AIM requires Python 3.9 or later on a Unix-like system and the Codex CLI. The
 script uses only the standard library. It is released under the [MIT licence](LICENSE).
+The tab icon `favicon.png` adapts the icon of the
+[automath wiki](https://automath.dma.ens.fr/) and is not covered by the MIT licence.
 
 ## Local settings
 
