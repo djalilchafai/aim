@@ -6,4 +6,4 @@ app=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 private=${1:?usage: aim-cron.sh PRIVATE_DIR [aim.py options]}
 shift
 printf 'AIM refresh %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')"
-exec /usr/bin/python3 "$app/aim.py" --private-dir "$private" "$@"
+exec "${PYTHON:-/usr/bin/python3}" "$app/aim.py" --private-dir "$private" "$@"
