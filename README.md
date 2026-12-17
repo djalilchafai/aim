@@ -26,8 +26,9 @@ site/
 
 [`settings.example.json`](settings.example.json) shows the settings. Only
 `output_dir`, the public target, is required; relative paths are resolved from
-the private directory. Older installations may keep the same content in
-`config.json`.
+the private directory. Older installations may keep `output_dir` in
+`config.json`; AIM reads the other keys only from `settings.json`, since older
+`config.json` files may hold stale paths.
 
 | Key | Meaning | Default |
 |---|---|---|

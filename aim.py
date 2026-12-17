@@ -51,9 +51,9 @@ RUNTIME_OPTIONS = {"codex_bin": "codex", "model": "", "extra_path": [],
                    "timeout_seconds": 1800, "logs_dir": "logs"}
 
 
-def private_settings(root):
+def private_settings(root, names=("settings.json", "config.json")):
     """The private settings.json (config.json is the older name), or {}."""
-    for name in ("settings.json", "config.json"):
+    for name in names:
         path = root / name
         if path.is_symlink():
             raise ValueError("symbolic link not allowed: " + name)
@@ -2737,8 +2737,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.expanduser().resolve()
     try:
-        settings = private_settings(root)
-        twitter = settings.get("twitter") or {}
+        # Only settings.json: the older config.json may hold stale paths saved at initialization.
+        settings = private_settings(root, ("settings.json",))
+        twitter = settings.get("twitter", {})
         if not isinstance(twitter, dict):
             raise ValueError("twitter must be a JSON object")
         options = dict(
