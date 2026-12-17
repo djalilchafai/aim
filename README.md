@@ -24,9 +24,25 @@ site/
     └── …                saved editions, Codex logs, optional X credentials
 ```
 
-[`settings.example.json`](settings.example.json) shows the only saved setting,
-the public target. Relative targets are resolved from the private directory.
-Older installations may keep the same content in `config.json`.
+[`settings.example.json`](settings.example.json) shows the settings. Only
+`output_dir`, the public target, is required; relative paths are resolved from
+the private directory. Older installations may keep the same content in
+`config.json`.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `output_dir` | Public HTML directory | required |
+| `codex_bin` | Codex executable | `codex` in PATH |
+| `model` | Codex model | Codex's own |
+| `extra_path` | Directories added to PATH | `[]` |
+| `timeout_seconds` | Codex timeout, 30 to 7200 | 1800 |
+| `logs_dir` | Codex logs directory | `logs` |
+| `twitter.credentials` or `twitter.token_file` | X credentials, see below | none: no X requests |
+| `twitter.monthly_budget_cents` | X budget per calendar month, USD cents | 500 |
+| `twitter.max_posts` | X post reads per research window | 30 |
+
+Each key has a command-line option of the same name (`--codex-bin`,
+`--twitter-monthly-budget`, …) that overrides it for one run.
 
 ```sh
 git clone https://github.com/djalilchafai/aim.git /absolute/path/to/aim
@@ -45,7 +61,7 @@ options to `aim.py`. Adapt [`crontab.example`](crontab.example) and add it
 with `crontab -e`:
 
 ```cron
-31 6 * * * /absolute/path/to/aim/aim-cron.sh /absolute/path/to/site/aim-private --codex-bin /absolute/path/bin/codex >> /absolute/path/to/site/aim-private/cron.log 2>&1
+31 6 * * * /absolute/path/to/aim/aim-cron.sh /absolute/path/to/site/aim-private >> /absolute/path/to/site/aim-private/cron.log 2>&1
 ```
 
 If the web server is another machine, append your synchronization command to
@@ -109,11 +125,11 @@ python3 aim.py --force --private-dir /path/to/private-data --output-dir /path/to
 Include your usual Twitter options when refreshing with X coverage. Refreshing
 calls Codex and may use paid API reads; keep it out of the normal daily cron entry.
 
-`--private-dir` (alias `--root`) and `--output-dir` are mandatory for every
-run, including initialization and offline actions. `--help` can be used without
-them. Execution settings are supplied on each command line and are never saved in JSON. The public HTML and
-private data directories must be separate and must not contain one another.
-There are no default paths for these parameters.
+`--private-dir` (alias `--root`) is mandatory for every run, including
+initialization and offline actions; the public target comes from `output_dir` in
+`settings.json` or from `--output-dir`. `--help` can be used without them. The
+public HTML and private data directories must be separate and must not contain
+one another. There are no default paths for these parameters.
 
 Application messages go to stdout; argument and initialization errors go to
 stderr. The script does not create a rotating application log. For cron, redirect
@@ -121,18 +137,9 @@ both streams to a private log file as shown in the example, and arrange rotation
 if needed. The script sets its own private-file umask.
 
 Codex event/error files are kept in `logs/` under the private directory, with
-automatic cleanup. Use `--logs-dir /path/to/logs` to override this location on each run. The logs directory must not
-overlap the public HTML directory.
-
-Additional execution options are `--codex-bin` (default: `codex` in PATH),
-`--model` (default: Codex's configured model), repeatable `--extra-path DIR`,
-and `--timeout-seconds` (default: 1800, allowed: 30–7200). Repeat your options
-in cron and on each manual run. The inherited PATH is used unless extended with
-`--extra-path`; executable locations are no longer detected and saved at initialization.
-Put the public HTML target in the private directory's `settings.json`, for example
-`{"output_dir": "../htdocs/aim"}`. Relative targets are resolved from the private
-directory. `--output-dir` overrides the saved path for one run. The other keys in
-older configurations are only used by `--migrate-from` to locate source data.
+automatic cleanup; `logs_dir` or `--logs-dir` changes this location. The logs
+directory must not overlap the public HTML directory. The inherited PATH is used
+unless extended with `extra_path` or `--extra-path`.
 
 
 ## Codex model-cache errors
@@ -214,21 +221,19 @@ have no group/other permissions:
 chmod 600 /path/to/private-data/twitter.token
 ```
 
-Enable collection on each research run, including in your cron command:
+Enable collection in `settings.json` (paths relative to the private directory):
 
-```sh
-python3 aim.py --private-dir /path/to/private-data --output-dir /path/to/html \
-  --twitter-token-file /path/to/private-data/twitter.token \
-  --twitter-monthly-budget 500 --twitter-max-posts 30
+```json
+"twitter": {"token_file": "twitter.token", "monthly_budget_cents": 500, "max_posts": 30}
 ```
 
-`--twitter-monthly-budget` is in **USD cents**: `500` means $5, `200` means $2.
-The default is 500. `--twitter-max-posts` defaults to 30 reads per research window,
-shared across accounts. These parameters are not saved in configuration; repeat
-them on each run. Omitting both credential options disables all X requests.
+or for one run with `--twitter-token-file`, `--twitter-monthly-budget` and
+`--twitter-max-posts`. The budget is in **USD cents**: `500` means $5, `200`
+means $2. The post limit is shared across accounts. Without credentials, AIM
+makes no X requests.
 
-The previous JSON format remains supported with
-`--twitter-credentials /path/to/private-data/twitter.json`:
+The JSON format is also supported, with `"credentials": "twitter.json"` in the
+`twitter` settings or `--twitter-credentials /path/to/private-data/twitter.json`:
 
 ```json
 {
@@ -236,7 +241,7 @@ The previous JSON format remains supported with
 }
 ```
 
-Use one credential option at a time. Both formats have the same privacy and file
+Use one credential setting or option at a time. Both formats have the same privacy and file
 permission requirements. The token itself is never a command-line argument.
 Initialization, source management, demos and HTML-only rebuilding make no X calls.
 

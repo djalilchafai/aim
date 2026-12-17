@@ -23,7 +23,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(aim.main(common), 0)
             self.assertTrue((base / "preferred/demo.html").is_file())
 
-    def test_stale_configuration_is_ignored_and_preserved(self):
+    def test_command_line_overrides_settings_and_preserves_them(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.dict(aim.RUNTIME_OPTIONS), patch.dict(aim.TWITTER_OPTIONS):
             base = Path(directory)
@@ -40,10 +40,14 @@ class CliTests(unittest.TestCase):
             self.assertTrue((base / 'events').is_dir())
             self.assertEqual(aim.runtime_config(root)['codex_bin'], '/custom/codex')
             self.assertEqual(config.read_text(), old)
+            # Without options, the private settings give the values.
+            config.write_text('{"codex_bin": "/settings/codex", "twitter": {"credentials": "x.json", "max_posts": 7}}\n')
             self.assertEqual(aim.main(common + ['--init']), 0)
             self.assertEqual(aim.runtime_config(root)['logs_dir'], 'logs')
-            self.assertEqual(aim.runtime_config(root)['codex_bin'], 'codex')
+            self.assertEqual(aim.runtime_config(root)['codex_bin'], '/settings/codex')
             self.assertEqual(aim.runtime_config(root)['extra_path'], [])
+            self.assertEqual(aim.TWITTER_OPTIONS['credentials'], root / 'x.json')
+            self.assertEqual((aim.TWITTER_OPTIONS['max_posts'], aim.TWITTER_OPTIONS['budget_cents']), (7, 500))
 
     def test_initialization_does_not_create_configuration_json(self):
         with tempfile.TemporaryDirectory() as directory, \
