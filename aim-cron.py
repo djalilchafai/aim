@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
 OUTPUT_LANGUAGE = "en"
-# Execution settings come only from CLI arguments, never from persisted JSON.
+# The publication target can come from the private config. Other settings are CLI-only.
 RUNTIME_OPTIONS = {"codex_bin": "codex", "model": "", "extra_path": [],
                    "timeout_seconds": 1800, "logs_dir": "logs"}
 
@@ -44,6 +44,15 @@ def runtime_config(root, output_dir=None):
     config = RUNTIME_OPTIONS.copy()
     if output_dir is not None:
         config["output_dir"] = str(output_dir)
+    elif config.get("output_dir") is None:
+        path = root / "config.json"
+        if path.is_symlink():
+            raise ValueError("Lien symbolique interdit pour config.json")
+        if path.exists():
+            saved = load(path)
+            if not isinstance(saved, dict):
+                raise ValueError("config.json doit être un objet JSON")
+            config["output_dir"] = saved.get("output_dir")
     return config
 
 # Runtime-only: credentials and CLI settings never enter research context.
@@ -184,7 +193,7 @@ def output_directory(root, config):
     """Résout les chemins et refuse l'imbrication des zones publique et privée."""
     raw = config.get("output_dir")
     if not isinstance(raw, str) or not raw.strip():
-        raise ValueError("--output-dir doit être un chemin non vide")
+        raise ValueError("Indiquez un chemin non vide dans config.json (output_dir) ou via --output-dir")
     public = Path(raw).expanduser()
     if not public.is_absolute():
         public = root / public
@@ -712,7 +721,7 @@ def collect_github(root, start, end):
                 gaps.append(f'GitHub {org} {feed} check skipped after the collection time limit.')
                 continue
             request = Request(f'https://api.github.com/orgs/{org}/{feed}?{params}',
-                              headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'aimaths'})
+                              headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'AIM/1.0'})
             try:
                 with urlopen(request, timeout=min(5, remaining)) as response:
                     raw = response.read(2_000_001)
@@ -908,7 +917,7 @@ def collect_twitter(root, start, end):
         save()  # Crash/network failure cannot erase potential spend.
         req = Request('https://api.x.com/2/' + path + '?' + urlencode(params),
                       headers={'Authorization': 'Bearer ' + token,
-                               'Accept': 'application/json', 'User-Agent': 'aimaths/1.0'})
+                               'Accept': 'application/json', 'User-Agent': 'AIM/1.0'})
         with opener.open(req, timeout=min(10, remaining)) as response:
             raw = response.read(2_000_001)
         if len(raw) > 2_000_000:
@@ -1090,7 +1099,7 @@ def collect_bluesky(root, start, end):
                     params['cursor'] = cursor
                 url = 'https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?' + urlencode(params)
                 request = Request(url, headers={'Accept': 'application/json',
-                                               'User-Agent': 'aimaths/1.0'})
+                                               'User-Agent': 'AIM/1.0'})
                 with urlopen(request, timeout=min(10, remaining)) as response:
                     data = response.read(2_000_001)
                 if len(data) > 2_000_000:
@@ -1765,7 +1774,7 @@ def browse_page(records, names, demo=False):
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
              '<div class="masthead-brand"><a class="brand" href="index.html">AI &amp; Maths watch</a>',
-             '<a class="github-link" href="https://github.com/djalilchafai/aimaths">GitHub</a></div>',
+             '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
              '<nav class="nav" aria-label="Main navigation"><a href="index.html">Latest edition</a>',
              '<a href="browse.html" aria-current="page">Browse archive</a>',
              '<div class="navbar-search" data-archive-search hidden><label for="archive-search">Search all editions</label>',
@@ -1875,7 +1884,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<a class="skip-link" href="#main">Skip to research updates</a>',
         '<header class="masthead"><div class="shell masthead-inner">',
         '<div class="masthead-brand"><a class="brand" href="' + home + '">AI &amp; Maths watch</a>',
-        '<a class="github-link" href="https://github.com/djalilchafai/aimaths">GitHub</a></div>',
+        '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
         '<nav class="nav" aria-label="Edition navigation">',
     ]
     if archive:
@@ -2650,8 +2659,8 @@ def main(argv=None):
                         required=True,
                         help="Dossier des données privées (obligatoire)")
     parser.add_argument("--init", action="store_true", help="Initialiser sans appel à Codex")
-    parser.add_argument("--output-dir", type=str, required=True,
-                        help="Dossier des pages HTML (obligatoire)")
+    parser.add_argument("--output-dir", type=str,
+                        help="Dossier des pages HTML (remplace output_dir dans config.json)")
     parser.add_argument("--logs-dir", default="logs",
                         help="Dossier des journaux Codex (défaut : logs sous le dossier privé)")
     parser.add_argument("--codex-bin", default="codex",
@@ -2730,6 +2739,7 @@ def main(argv=None):
     os.umask(0o077)  # Données privées par défaut ; seuls les fichiers HTML sont 0644.
     root = args.root.expanduser().resolve()
     try:
+        RUNTIME_OPTIONS["output_dir"] = str(output_directory(root, runtime_config(root)))
         if args.migrate_from is not None:
             public, copied = migrate_legacy(root, args.migrate_from, output_dir=args.output_dir)
         else:

@@ -7,6 +7,19 @@ from test_twitter import aim
 
 
 class CliTests(unittest.TestCase):
+    def test_local_output_target_and_cli_override(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(aim.RUNTIME_OPTIONS), patch.dict(aim.TWITTER_OPTIONS):
+            base = Path(directory)
+            root = base / "private-data"
+            root.mkdir()
+            (root / "config.json").write_text('{"output_dir": "../html"}')
+            common = ["--private-dir", str(root), "--demo"]
+            self.assertEqual(aim.main(common), 0)
+            self.assertTrue((base / "html/demo.html").is_file())
+            self.assertEqual(aim.main(common + ["--output-dir", str(base / "override")]), 0)
+            self.assertTrue((base / "override/demo.html").is_file())
+
     def test_stale_configuration_is_ignored_and_preserved(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.dict(aim.RUNTIME_OPTIONS), patch.dict(aim.TWITTER_OPTIONS):
