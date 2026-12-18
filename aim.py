@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """English-language AI/maths watch for cron; Python >= 3.11, standard library only.
 
-Codex performs the research and the synthesis; this program validates their
-structure, writes the public HTML, and keeps sources, state and logs in a
-separate private directory. No files are transferred over the network.
+Codex performs the research and the synthesis, confined by bubblewrap so that
+it cannot read private files; this program validates their structure, writes
+the public HTML, and keeps sources, state and logs in a separate private
+directory. No files are transferred over the network.
 Self-contained program: aim.py; no auxiliary file is required next
 to the script. Data depend neither on its location nor on the cwd.
 Automated validation is not a check of facts or proofs.
@@ -11,7 +12,6 @@ Automated validation is not a check of facts or proofs.
 import argparse
 import base64
 import calendar
-from contextlib import ExitStack
 import fcntl
 import hashlib
 import html
@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from urllib.error import HTTPError
@@ -45,31 +46,28 @@ def favicon_link():
 
 FAVICON_LINK = favicon_link()
 PARIS = ZoneInfo("Europe/Paris")
-OUTPUT_LANGUAGE = "en"
 # Defaults; settings.json in the private directory overrides them, the command line overrides both.
 RUNTIME_OPTIONS = {"codex_bin": "codex", "model": "", "extra_path": [],
                    "timeout_seconds": 1800, "logs_dir": "logs"}
 
 
-def private_settings(root, names=("settings.json", "config.json")):
-    """The private settings.json (config.json is the older name), or {}."""
-    for name in names:
-        path = root / name
-        if path.is_symlink():
-            raise ValueError("symbolic link not allowed: " + name)
-        if path.exists():
-            saved = load(path)
-            if not isinstance(saved, dict):
-                raise ValueError(name + " must be a JSON object")
-            return saved
-    return {}
+def private_settings(root):
+    """The private settings.json, or {}."""
+    path = root / "settings.json"
+    if path.is_symlink():
+        raise ValueError("symbolic link not allowed: settings.json")
+    if not path.exists():
+        return {}
+    saved = load(path)
+    if not isinstance(saved, dict):
+        raise ValueError("settings.json must be a JSON object")
+    return saved
 
 
-def runtime_config(root, output_dir=None):
+def runtime_config(root):
+    """The options of this run; output_dir comes from settings.json unless the command line gave it."""
     config = RUNTIME_OPTIONS.copy()
-    if output_dir is not None:
-        config["output_dir"] = str(output_dir)
-    elif config.get("output_dir") is None:
+    if config.get("output_dir") is None:
         config["output_dir"] = private_settings(root).get("output_dir")
     return config
 
@@ -86,13 +84,13 @@ def settings_value(cli, settings, key, default, kind):
 
 # Runtime-only: credentials and CLI settings never enter research context.
 TWITTER_OPTIONS = {"credentials": None, "budget_cents": 500, "max_posts": 30}
+CODEX_LOGS = (".events.jsonl", ".stderr.log", ".response.json")  # One set per Codex call, in the logs directory.
 PRIVATE_HTACCESS = """# Managed by aim.py. This directory contains PRIVATE data.
 # Apache 2.4 only: the server must honor .htaccess and permit Require.
 # This file is not a guarantee of HTTP protection (e.g. Nginx ignores it).
 # Keep this file when deploying; verify the actual HTTP access restrictions.
 Require all denied
 """
-LEGACY_PROMPT_SHA256 = '1f17c31007cb14522d6e1681870a9a56fc5efc6c97af2b9d608ae35c31eccb88'
 SOURCES = [
     "Levent Alpöge — X : @__alpoge__",
     "Scott Armstrong — X : @scottnarmstrong",
@@ -183,6 +181,7 @@ SCHEMA = obj({
 })
 
 
+ITEM_SCHEMA = SCHEMA["properties"]["items"]["items"]
 LEAD_REVIEW_SCHEMA = obj({
     'digest': SCHEMA,
     'reviews': {'type': 'array', 'items': obj({
@@ -204,8 +203,10 @@ def load(path):
 
 def atomic_write(path, content, mode=0o600):
     """Atomically replace a single file, on the same filesystem."""
+    if path.is_file() and not path.is_symlink() and path.read_bytes() == content.encode("utf-8"):
+        return False  # Unchanged: the file keeps its date, so nothing is synchronized again.
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".veille-", dir=path.parent)
+    fd, temporary = tempfile.mkstemp(prefix=".aim-", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             stream.write(content)
@@ -216,6 +217,7 @@ def atomic_write(path, content, mode=0o600):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+    return True
 
 
 def output_directory(root, config):
@@ -274,14 +276,14 @@ def prepare_logs_directory(logs):
     else:
         (logs / ".htaccess").chmod(0o600)
     for entry in logs.iterdir():
-        if entry.name == "veille.log" or entry.name.startswith("veille.log.") or entry.name.endswith((".events.jsonl", ".stderr.log")):
+        if entry.name.endswith(CODEX_LOGS):
             if entry.is_symlink():
                 raise ValueError("symbolic link not allowed in logs directory: " + str(entry))
 
 
 def check_private_paths(root):
     """Do not follow symbolic links for managed private files."""
-    for name in ("settings.json", "config.json", "sources.json", "prompt.md", "private", "logs", ".htaccess"):
+    for name in ("settings.json", "sources.json", "prompt.md", "private", "logs", ".htaccess"):
         if (root / name).is_symlink():
             raise ValueError("symbolic link not allowed in private directory: " + name)
     # Do not overwrite an administrator's rules or add Require lines whose
@@ -330,9 +332,9 @@ def prepare_output_directory(public):
         target.chmod(0o755)
 
 
-def initialize(root, output_dir=None):
+def initialize(root):
     check_private_paths(root)
-    config = runtime_config(root, output_dir)
+    config = runtime_config(root)
     logs = logs_directory(root, config)
     public = output_directory(root, config)
     # Create the public parents first; do not lock htdocs inside a 0700 parent
@@ -349,143 +351,9 @@ def initialize(root, output_dir=None):
                 os.fchmod(stream.fileno(), 0o600)
         except FileExistsError:
             pass  # Keep customized settings.
-    # Migrate only the standard French prompt, not a customized one.
-    prompt_path = root / "prompt.md"
-    previous_prompt = prompt_path.read_text(encoding="utf-8")
-    if hashlib.sha256(previous_prompt.encode()).hexdigest() == LEGACY_PROMPT_SHA256:
-        backup = root / "private/prompt-before-english.md"
-        if not backup.exists():
-            atomic_write(backup, previous_prompt)
-        atomic_write(prompt_path, PROMPT)
     for name in ("sources.json", "prompt.md"):
         (root / name).chmod(0o600)
     return public
-
-
-def file_hash(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.digest()
-
-
-def atomic_copy(source, target, mode):
-    """Streamed copy; only the chosen permission metadata is applied."""
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700 if mode == 0o600 else 0o755)
-    fd, temporary = tempfile.mkstemp(prefix=".veille-", dir=target.parent)
-    try:
-        with source.open("rb") as inp, os.fdopen(fd, "wb") as out:
-            shutil.copyfileobj(inp, out)
-            out.flush()
-            os.fchmod(out.fileno(), mode)
-            os.fsync(out.fileno())
-        os.replace(temporary, target)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-
-
-def migrate_legacy(root, source, output_dir=None):
-    """Explicit, offline, non-destructive import of an earlier installation.
-
-    Copy the settings, history and known logs; import only index.html and the
-    recognized HTML archives. No private data goes into the public HTML
-    directory. The private directory gets a .htaccess before any copy.
-    Refuse private collisions and symbolic links. Stop the old cron job during
-    the migration: the lock protects a run already started, not a later launch
-    of the old command once the migration is over.
-    """
-    source = Path(source).expanduser().resolve()
-    root = root.expanduser().resolve()
-    if source == root or source in root.parents or root in source.parents:
-        raise ValueError("Migration directories must be distinct and not nested")
-    if not source.is_dir():
-        raise ValueError("Source installation not found: " + str(source))
-    check_private_paths(source)
-    check_private_paths(root)
-    source_config = load(source / "config.json") if (source / "config.json").exists() else {}
-    if not isinstance(source_config, dict):
-        raise ValueError("The source configuration must be a JSON object")
-    effective = runtime_config(root, output_dir)
-    logs = logs_directory(root, effective)
-    public = output_directory(root, effective)
-
-    plan = []
-    def add(src, dst, mode):
-        if src.is_symlink() or not stat.S_ISREG(src.stat().st_mode):
-            raise ValueError("Migration accepts only regular files: " + str(src))
-        if dst.is_symlink() or any(p.is_symlink() for p in dst.parents):
-            raise ValueError("symbolic link not allowed in migration destination: " + str(dst))
-        if dst.exists():
-            if not dst.is_file():
-                raise ValueError("Expected a file in the destination: " + str(dst))
-            if file_hash(src) != file_hash(dst):
-                raise ValueError("Migration refused: a different file already exists: " + str(dst))
-            return
-        plan.append((src, dst, mode))
-
-    # Build the list and check every collision before the first copy.
-    for name in ("sources.json", "prompt.md"):
-        if (source / name).exists():
-            add(source / name, root / name, 0o600)
-    for folder in ("private", "logs"):
-        base = logs_directory(source, source_config) if folder == "logs" else source / folder
-        if not base.exists():
-            continue
-        for current, dirs, files in os.walk(base, followlinks=False):
-            current = Path(current)
-            for name in list(dirs):
-                if (current / name).is_symlink():
-                    raise ValueError("symbolic link not allowed in source history: " + str(current / name))
-                if folder == "private" and current == base and name.startswith("run-"):
-                    dirs.remove(name)  # Temporary workspaces, never imported.
-            for name in files:
-                if name == "run.lock" or name.startswith(".veille-"):
-                    continue
-                src = current / name
-                add(src, (logs if folder == "logs" else root / folder) / src.relative_to(base), 0o600)
-
-    raw_old = source_config.get("output_dir", str(source / "public"))
-    if not isinstance(raw_old, str) or not raw_old.strip():
-        raise ValueError("Source output_dir must be a non-empty path")
-    old_public = Path(raw_old).expanduser()
-    if not old_public.is_absolute():
-        old_public = source / old_public
-    old_public = old_public.resolve()
-    if old_public != public and old_public.is_dir():
-        old_archives = old_public / "archives"
-        if old_archives.is_symlink():
-            raise ValueError("symbolic link not allowed: source archives")
-        for src in sorted(old_archives.glob("*.html")):
-            if re.fullmatch(r"(?:\d{8}T\d{6}Z-[0-9a-f]{8}|\d{8}-retrospective)\.html", src.name):
-                add(src, public / "archives" / src.name, 0o644)
-        # Never replace a home page already present at the new destination.
-        if (old_public / "index.html").exists() and not (public / "index.html").exists():
-            add(old_public / "index.html", public / "index.html", 0o644)
-
-    with ExitStack() as locks:
-        # Refuse to migrate while a research run is in progress, at source or target.
-        for base in (source, root):
-            lock_path = base / "private/run.lock"
-            if lock_path.is_symlink():
-                raise ValueError("symbolic link not allowed: run lock")
-            if lock_path.parent.is_dir():
-                stream = locks.enter_context(lock_path.open("a"))
-                os.fchmod(stream.fileno(), 0o600)
-                try:
-                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    raise RuntimeError("A run is in progress; migration refused: " + str(base))
-        prepare_output_directory(public)
-        prepare_private_directory(root)
-        prepare_logs_directory(logs)
-        # Sources are never deleted. An interruption leaves complete copies,
-        # reused on the next launch if they have not been modified.
-        for src, dst, mode in plan:
-            atomic_copy(src, dst, mode)
-        result = initialize(root, output_dir=output_dir)
-    return result, len(plan)
 
 
 def safe_url(value):
@@ -877,7 +745,7 @@ class NoTwitterRedirect(HTTPRedirectHandler):
         return None
 
 
-def twitter_credentials(path, plain_text=False):
+def twitter_credentials(path):
     """Read a private token without exposing its contents in exceptions."""
     try:
         if path.is_symlink():
@@ -890,13 +758,12 @@ def twitter_credentials(path, plain_text=False):
             raw = stream.read(16385)
         if len(raw) > 16384:
             raise ValueError()
-        token = raw.decode('utf-8').strip() if plain_text else json.loads(raw)['bearer_token']
+        token = json.loads(raw)['bearer_token']
         if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9%._~+/=-]{1,8192}', token):
             raise ValueError()
         return token
     except Exception:
-        format_hint = 'text file containing only the bearer token' if plain_text else 'JSON file with bearer_token'
-        raise ValueError('Twitter credentials: use an owned, regular 0600 ' + format_hint) from None
+        raise ValueError('Twitter credentials: use an owned, regular 0600 JSON file with bearer_token') from None
 
 
 def collect_twitter(root, start, end):
@@ -915,16 +782,23 @@ def collect_twitter(root, start, end):
     credentials = TWITTER_OPTIONS['credentials']
     if not credentials or not handles:
         return list(results.values())
-    token = twitter_credentials(credentials, TWITTER_OPTIONS.get('plain_text', False))
+    token = twitter_credentials(credentials)
     state_path = root / 'private/twitter-state.json'
     if state_path.is_symlink():
         raise ValueError('Twitter state must not be a symlink')
-    state = load(state_path) if state_path.exists() else {
-        'month': '', 'reserved_milliusd': 0, 'accounts': {}, 'rotation': 0}
-    if (not isinstance(state, dict) or type(state.get('reserved_milliusd')) is not int
-            or state['reserved_milliusd'] < 0 or not isinstance(state.get('accounts'), dict)
-            or type(state.get('rotation')) is not int or not isinstance(state.get('month'), str)):
-        raise ValueError('Invalid Twitter state; refusing paid requests')
+    try:
+        state = load(state_path) if state_path.exists() else {
+            'month': '', 'reserved_milliusd': 0, 'accounts': {}, 'rotation': 0}
+        if (not isinstance(state, dict) or type(state.get('reserved_milliusd')) is not int
+                or state['reserved_milliusd'] < 0 or not isinstance(state.get('accounts'), dict)
+                or type(state.get('rotation')) is not int or not isinstance(state.get('month'), str)):
+            raise ValueError('unexpected content')
+    except (OSError, ValueError) as exc:
+        # The budget ledger is unknown: no paid request. The edition goes on without X.
+        logging.error('X collection skipped, repair or restore %s: %s', state_path, exc)
+        for result in results.values():
+            result['limitations'] = 'Direct X collection skipped: the local budget state is unreadable.'
+        return list(results.values())
     month = datetime.now(timezone.utc).strftime('%Y-%m')
     if state['month'] != month:
         state['month'], state['reserved_milliusd'] = month, 0
@@ -1339,6 +1213,20 @@ def validate(value, schema=SCHEMA, where="edition"):
         raise ValueError(where + ": empty, too long or invalid text")
 
 
+def validate_item(item, today):
+    validate(item, ITEM_SCHEMA, "item")
+    published = item["published_date"]
+    if published is not None:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published):
+            raise ValueError("Expected date: YYYY-MM-DD")
+        if date.fromisoformat(published) > today:
+            raise ValueError("Publication date in the future")
+    if not 1 <= len(item["sources"]) <= 8:
+        raise ValueError("Each item must have one to eight sources")
+    for source in item["sources"]:
+        safe_url(source["url"])
+
+
 def validate_digest(digest, today):
     validate(digest)
     if len(digest["items"]) > 6 or not digest["coverage"]:
@@ -1348,16 +1236,47 @@ def validate_digest(digest, today):
     if digest["status"] == "no_news" and digest["items"]:
         raise ValueError("A no_news edition must not contain items")
     for item in digest["items"]:
-        published = item["published_date"]
-        if published is not None:
-            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published):
-                raise ValueError("Expected date: YYYY-MM-DD")
-            if date.fromisoformat(published) > today:
-                raise ValueError("Publication date in the future")
-        if not 1 <= len(item["sources"]) <= 8:
-            raise ValueError("Each item must have one to eight sources")
-        for source in item["sources"]:
-            safe_url(source["url"])
+        validate_item(item, today)
+
+
+def keep_items(digest, items, reason):
+    """Replace the items of a digest; when some were removed, say so in its coverage."""
+    removed = len(digest["items"]) - len(items)
+    if not removed:
+        return dict(digest, items=items)
+    # An ok edition needs an item: without any left, the research is only partial.
+    status = "partial" if digest["status"] == "ok" and not items else digest["status"]
+    return dict(digest, items=items, status=status, coverage=digest["coverage"][:59] + [
+        "Research entries omitted from this edition: %d (%s)." % (removed, reason)])
+
+
+def clean_digest(digest, today):
+    """Drop the invalid sources and items of a Codex answer, with a warning, and keep the rest.
+
+    What remains must still pass validate_digest.
+    """
+    if not isinstance(digest, dict) or not all(
+            isinstance(digest.get(key), list) for key in ("items", "coverage")):
+        return digest
+    items = []
+    for item in digest["items"][:60]:
+        try:
+            sources = []
+            for source in item["sources"]:
+                try:
+                    validate(source, ITEM_SCHEMA["properties"]["sources"]["items"], "source")
+                    safe_url(source["url"])
+                    sources.append(source)
+                except ValueError as exc:
+                    logging.warning("Source dropped from an item (%s)", exc)
+            item = dict(item, sources=sources[:8])
+            validate_item(item, today)
+            items.append(item)
+        except (ValueError, KeyError, TypeError) as exc:
+            logging.warning("Item dropped (%s)", exc)
+    digest = dict(digest, coverage=[line for line in digest["coverage"]
+                                    if isinstance(line, str) and line.strip()][:60])
+    return keep_items(digest, items[:6], "invalid or surplus data")
 
 
 # Everything needed to display a digest is embedded in the HTML.  No CDN,
@@ -1472,15 +1391,6 @@ details[open]>summary .toggle-icon::before{content:"−"}
 .utility-body p{margin:12px 0 0}
 .utility-body li,.utility-body p{overflow-wrap:anywhere;white-space:pre-line}
 .coverage-window{font-size:11px}
-.archive-list{list-style:none;padding:0!important;display:grid;
- grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px}
-.archive-list li{margin:0!important}
-.archive-list a{display:flex;align-items:center;justify-content:space-between;gap:10px;
- padding:8px 0;text-decoration:none;font-size:12px;border-bottom:1px solid var(--line)}
-.archive-list small{font-size:10px;color:var(--muted);text-align:right}
-.archive-current{font-size:10px;color:var(--muted)}
-.archive-more{margin:16px 0 0;padding-left:12px;border-left:2px solid var(--line)}
-.archive-more>summary{font-size:12px;color:var(--accent);padding:6px 0 12px}
 .footer{padding:23px 0 40px;color:var(--muted);font-size:11px;line-height:1.8}
 .footer p{margin:0 0 5px}
 .footer strong{font-weight:600;color:var(--muted)}
@@ -1496,7 +1406,7 @@ details[open]>summary .toggle-icon::before{content:"−"}
  .notice-title{font-size:20px}.notice-number{font-size:11px}.notice-meta{font-size:10px;gap:3px 10px}
  .toggle-icon{width:24px;height:24px;font-size:19px}.notice-body{margin:0 16px;padding:18px 0 21px}
  .story-abstract{font-size:15px}.notice-body{font-size:14px}.evidence{padding:14px 15px}
- .archive-list{grid-template-columns:1fr}.sources-list a{padding:9px 11px}
+ .sources-list a{padding:9px 11px}
  .footer{padding-bottom:25px}.status{font-size:10px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.notice{transition:none}}
 @media print{
@@ -1508,7 +1418,7 @@ details[open]>summary .toggle-icon::before{content:"−"}
  .notice-body{margin-left:40px;margin-right:15px;font-size:10pt}
  details>*:not(summary){display:block!important}
  details::details-content{content-visibility:visible!important;display:block!important}
- .utility-body{color:black}#archive-list{display:none}.footer{padding:15px 0 0}}
+ .utility-body{color:black}.footer{padding:15px 0 0}}
 """
 
 PAGE_CSS += r"""
@@ -1645,7 +1555,7 @@ PAGE_JS = """
   }
   const revealHash = () => {
     const id = window.location.hash.slice(1);
-    if (!/^item-[a-f0-9]{12}$/.test(id) && id !== 'coverage' && id !== 'archive-list') return;
+    if (!/^item-[a-f0-9]{12}$/.test(id) && id !== 'coverage') return;
     const panel = document.getElementById(id);
     if (panel && panel.matches('details')) {
       panel.hidden = false;
@@ -1960,7 +1870,6 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         '<meta name="description" content="A daily research digest on AI and mathematics, with sources and caveats.">',
         '<meta name="color-scheme" content="light">',
-        *(['<meta http-equiv="refresh" content="300">'] if not archive and not demo else []),
         FAVICON_LINK,
         "<title>" + e(title) + " — " + e(date_label) + "</title>",
         "<style>" + PAGE_CSS + "</style></head><body>",
@@ -2059,24 +1968,6 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               + e(start.isoformat()) + ' — ' + e(window_end.isoformat()) + '.</p>',
               '<p>Public web research; coverage is not exhaustive. A source link is not a certification of a claim.</p>',
               '</div></details>']
-    if archive_names:
-        parts += ['<details class="utility" id="archive-list">',
-                  '<summary><span>Archives <span class="section-count">' + str(len(archive_names))
-                  + '</span></span><span class="toggle-icon" aria-hidden="true"></span></summary>',
-                  '<div class="utility-body"><ul class="archive-list">']
-        for i, name in enumerate(archive_names):
-            # Keep years of archives from filling the page when first opened.
-            if i == 30:
-                parts.append('</ul><details class="archive-more"><summary>Older editions ('
-                             + str(len(archive_names) - 30) + ')</summary><ul class="archive-list">')
-            local = archive_time(name).astimezone(PARIS)
-            href = name if archive else "archives/" + name
-            current = ' aria-current="page"' if archive and name == current_archive else ''
-            detail = ("Retrospective" if name.endswith("-retrospective.html")
-                      else local.strftime('%H:%M:%S %Z') + ' · ' + name[17:25])
-            parts.append('<li><a href="' + href + '"' + current + '><span>' + e(english_date(local))
-                         + '</span><small>' + e(detail) + '</small></a></li>')
-        parts.append('</ul>' + ('</details>' if len(archive_names) > 30 else '') + '</div></details>')
     parts += ['</div>',
               '</main><footer class="footer">',
               '<p title="Automated checks cover data structure and HTML escaping only; '
@@ -2129,41 +2020,28 @@ def validate_record(record):
     start = datetime.fromisoformat(record['window_start'])
     if generated.tzinfo is None or start.tzinfo is None or start > generated:
         raise ValueError("Inconsistent dates in a saved edition")
-    # Existing records were created in Paris time; normalize for English labels.
-    generated, start = generated.astimezone(PARIS), start.astimezone(PARIS)
-    validate_digest(record['digest'], generated.date())
+    validate_digest(record['digest'], generated.astimezone(PARIS).date())
     if record['digest']['status'] == 'failed':
         raise ValueError("A failed research run cannot be republished")
     if record.get('retrospective'):
         validate_history_record(record)
     elif record['archive'].endswith('-retrospective.html'):
         raise ValueError("A retrospective archive must be marked as such")
-    return generated, start
 
 
-def record_page_options(record):
-    if not record.get("retrospective"):
-        return {}
-    return {"window_end": datetime.fromisoformat(record["window_end"]).astimezone(PARIS),
-            "edition_date": date.fromisoformat(record["edition_date"]), "retrospective": True}
+def record_page(record, archive_names, archive):
+    """The HTML page of a validated record: its archive page, or the index."""
+    options = {}
+    if record.get("retrospective"):
+        options = {"window_end": datetime.fromisoformat(record["window_end"]).astimezone(PARIS),
+                   "edition_date": date.fromisoformat(record["edition_date"]), "retrospective": True}
+    return page(record['digest'], datetime.fromisoformat(record['generated_at']).astimezone(PARIS),
+                datetime.fromisoformat(record['window_start']).astimezone(PARIS), archive_names,
+                archive=archive, current_archive=record['archive'], **options)
 
 
-def render_saved(root, latest_override=None):
-    """Rebuild saved HTML without research or changes to private edition state.
-
-    The caller holds run.lock. All records are validated and rendered into a
-    private staging directory before public files are touched. Each replacement
-    is atomic; the index is replaced last. A whole-site multi-file transaction
-    is not promised in case of a disk error during publication.
-    """
-    config = runtime_config(root)
-    public = output_directory(root, config)
-    latest_path = root / 'private/latest.json'
-    if latest_override is None and (not latest_path.is_file() or latest_path.is_symlink()):
-        raise ValueError("No saved latest edition. Use --demo to see the template, "
-                         "or run a normal research first.")
-    latest = load(latest_path) if latest_override is None else latest_override
-    validate_record(latest)
+def saved_editions(root):
+    """Every saved edition, validated, by archive name."""
     records = {}
     for path in sorted((root / 'private').glob('edition-*.json')):
         if path.is_symlink():
@@ -2173,36 +2051,50 @@ def render_saved(root, latest_override=None):
         if not re.fullmatch(ARCHIVE_PATTERN, name):
             logging.warning("Unrecognized file, left untouched: %s", path.name)
             continue
-        record = load(path)
-        validate_record(record)
+        try:
+            record = load(path)
+            validate_record(record)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ValueError("Invalid saved edition %s: %s" % (path.name, exc)) from None
         if record['archive'] != name:
             raise ValueError("Inconsistent name in edition: " + path.name)
         records[name] = record
+    return records
+
+
+def render_saved(root, latest_override=None):
+    """Rebuild saved HTML without research or changes to private edition state.
+
+    The caller holds run.lock. All records are validated and all pages rendered
+    before public files are touched. Only the pages whose content changed are
+    written, each atomically, the index last. A whole-site multi-file
+    transaction is not promised in case of a disk error during publication.
+    """
+    public = output_directory(root, runtime_config(root))
+    latest_path = root / 'private/latest.json'
+    if latest_override is None and (not latest_path.is_file() or latest_path.is_symlink()):
+        raise ValueError("No saved latest edition. Use --demo to see the template, "
+                         "or run a normal research first.")
+    latest = load(latest_path) if latest_override is None else latest_override
+    validate_record(latest)
+    records = saved_editions(root)
     if latest['archive'] in records and latest != records[latest['archive']]:
         raise ValueError("latest.json and its archived edition do not match; no page changed")
     records[latest['archive']] = latest
     archive_names = public_archive_names(list(records) +
                                          [p.name for p in (public / 'archives').glob('*.html')])
     old_only = set(archive_names) - set(records)
-    with tempfile.TemporaryDirectory(prefix='render-', dir=root / 'private') as temporary:
-        stage = Path(temporary)
-        for name, record in records.items():
-            generated, start = validate_record(record)
-            atomic_write(stage / name, page(record['digest'], generated, start, archive_names,
-                                           archive=True, current_archive=name, **record_page_options(record)))
-        generated, start = validate_record(latest)
-        atomic_write(stage / 'index.html', page(latest['digest'], generated, start, archive_names,
-                                               current_archive=latest['archive'], **record_page_options(latest)))
-        atomic_write(stage / 'browse.html', browse_page(records, archive_names))
-        # All saved data is valid, and every page was rendered successfully.
-        for name in records:
-            atomic_copy(stage / name, public / 'archives' / name, 0o644)
-        atomic_copy(stage / 'browse.html', public / 'browse.html', 0o644)
-        atomic_copy(stage / 'index.html', public / 'index.html', 0o644)
+    pages = {public / 'archives' / name: record_page(record, archive_names, True)
+             for name, record in records.items()}
+    pages[public / 'browse.html'] = browse_page(records, archive_names)
+    pages[public / 'index.html'] = record_page(latest, archive_names, False)
+    # All saved data is valid, and every page was rendered successfully.
+    written = sum(atomic_write(path, content, mode=0o644) for path, content in pages.items())
     if old_only:
         logging.warning("%d HTML archive(s) without JSON data: previous rendering kept", len(old_only))
-    logging.info("HTML rendering updated: %s and %d archive(s); no Codex call", public / 'index.html', len(records))
-    return len(records)
+    logging.info("HTML rendering: %d of %d page(s) changed and written in %s; no Codex call",
+                 written, len(pages), public)
+    return written
 
 
 def same_day_editions(root, now):
@@ -2321,15 +2213,11 @@ def validate_history_record(record):
     start, end = history_window(day)
     if (record["archive"] != history_archive(day)
             or datetime.fromisoformat(record["window_start"]) != start
-            or datetime.fromisoformat(record["window_end"]) != end
-            or record.get("language") != OUTPUT_LANGUAGE):
+            or datetime.fromisoformat(record["window_end"]) != end):
         raise ValueError("Inconsistent historical window or archive name")
     generated = datetime.fromisoformat(record["generated_at"])
     if generated.tzinfo is None or generated < end:
         raise ValueError("A historical day must be over before it is rebuilt")
-    validate_digest(record["digest"], generated.astimezone(PARIS).date())
-    if record["digest"]["status"] == "failed":
-        raise ValueError("Unusable historical research")
     for item in record["digest"]["items"]:
         # An undated lead cannot be assigned to a historical day reliably.
         if item["published_date"] != day.isoformat():
@@ -2480,16 +2368,16 @@ def bootstrap_month(root, max_days=None, now=None):
             start, end = history_window(day)
             prompt = build_history_prompt(root, day, generated)
             config = runtime_config(root)
-            import uuid
             stem = generated.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-            with tempfile.TemporaryDirectory(prefix="run-", dir=root / "private") as temporary:
-                digest = run_codex(root, config, prompt, Path(temporary), logs_directory(root, config) / stem)
+            digest = research(root, config, prompt, logs_directory(root, config) / stem, generated.date())
             used += 1
+            # An item of another day, or undated, does not belong to this historical day.
+            digest = keep_items(digest, [item for item in digest["items"]
+                                         if item["published_date"] == day.isoformat()],
+                                "not dated on this day")
             record = {"generated_at": generated.isoformat(), "window_start": start.isoformat(),
                       "window_end": end.isoformat(), "edition_date": day.isoformat(),
-                      "retrospective": True, "archive": archive, "digest": digest,
-                      "language": OUTPUT_LANGUAGE,
-                      "output_dir": str(output_directory(root, config))}
+                      "retrospective": True, "archive": archive, "digest": digest}
             validate_record(record)
         publish_history_record(root, record)
         completed[day.isoformat()] = {"archive": archive, "status": record["digest"]["status"]}
@@ -2509,70 +2397,129 @@ def bootstrap_month(root, max_days=None, now=None):
     return plan["complete"]
 
 
-def run_codex(root, config, prompt, work, logbase, output_schema=SCHEMA):
-    env = os.environ.copy()
-    additions = config.get("extra_path", [])
-    if not isinstance(additions, list) or any(not isinstance(p, str) for p in additions):
-        raise ValueError("extra_path must be a list of directories")
-    env["PATH"] = os.pathsep.join(
-        [os.path.expanduser(p) for p in additions] + [env.get("PATH", ""), "/usr/local/bin"])
-    executable = shutil.which(os.path.expanduser(config["codex_bin"]), path=env["PATH"])
+SYSTEM_DIRECTORIES = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt")
+SANDBOX_ENVIRONMENT = ("LANG", "CODEX_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR",
+                       "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+                       "http_proxy", "https_proxy", "all_proxy", "no_proxy")
+
+
+def codex_sandbox(config, work):
+    """The bubblewrap command that confines Codex, up to its executable, and its environment.
+
+    Codex reads web pages that may try to instruct it, so it must not be able
+    to read private files. Inside the sandbox it sees only: the system
+    directories, read-only; its own program, read-only; its state directory
+    (~/.codex) and the working directory, both writable; an empty /tmp. The
+    rest of the home directory, the private directory and its credentials do
+    not exist there. The network stays open: Codex needs it.
+    """
+    path = os.pathsep.join([os.path.expanduser(p) for p in config["extra_path"]]
+                           + [os.environ.get("PATH", ""), "/usr/local/bin"])
+    bwrap = shutil.which("bwrap", path=path)
+    if not bwrap:
+        raise RuntimeError("bubblewrap (bwrap) not found; install it: Codex runs only inside this sandbox")
+    executable = shutil.which(os.path.expanduser(config["codex_bin"]), path=path)
     if not executable:
         raise RuntimeError("Codex not found; use --codex-bin or --extra-path")
-    timeout = config["timeout_seconds"]
-    if type(timeout) is not int or not 30 <= timeout <= 7200:
-        raise ValueError("timeout_seconds must be an integer between 30 and 7200")
-    schema = work / "schema.json"
-    response = work / "response.json"
-    response.unlink(missing_ok=True)
-    schema.write_text(dumps(output_schema), encoding="utf-8")
-    # The CLI writes the final output with -o; the agent has no write access.
-    command = [executable, "--search", "exec", "--skip-git-repo-check",
-               "--sandbox", "read-only", "-c", 'approval_policy="never"',
-               "--ephemeral", "--json", "--color", "never",
-               "--output-schema", str(schema), "-o", str(response)]
-    if config.get("model"):
-        command += ["--model", config["model"]]
-    command += ["-"]
-    logging.info("Codex research; logs: %s.*", logbase)
-    events = Path(str(logbase) + ".events.jsonl")
-    with events.open("wb") as out, Path(str(logbase) + ".stderr.log").open("wb") as err:
-        process = subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.PIPE,
-                                   stdout=out, stderr=err, start_new_session=True)
+    executable = Path(executable).resolve()
+    home = Path.home()
+    # An npm installation is a script inside its package: Codex needs the whole package.
+    program = next((folder for folder in executable.parents
+                    if (folder / "package.json").is_file() and home in folder.parents), executable)
+    state = Path(os.environ.get("CODEX_HOME") or home / ".codex").resolve()
+    resolver = Path("/etc/resolv.conf").resolve()  # Often a link to a file outside /etc.
+    command = [bwrap, "--unshare-all", "--share-net", "--die-with-parent"]
+    for folder in SYSTEM_DIRECTORIES + (str(resolver),):
+        command += ["--ro-bind-try", folder, folder]
+    command += ["--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+                "--ro-bind", str(program), str(program), "--bind", str(state), str(state),
+                "--bind", str(work), str(work), "--chdir", str(work), "--", str(executable)]
+    environment = {"PATH": path, "HOME": str(home)}
+    environment.update((name, os.environ[name]) for name in SANDBOX_ENVIRONMENT if name in os.environ)
+    return command, environment
+
+
+def preflight(root):
+    """Every check that costs nothing, before the paid X and Codex calls."""
+    config = runtime_config(root)
+    if TWITTER_OPTIONS['credentials']:
+        twitter_credentials(TWITTER_OPTIONS['credentials'])
+    source_prompt_entries(root)
+    (root / "prompt.md").read_text(encoding="utf-8")
+    latest = root / "private/latest.json"
+    if latest.exists():
+        validate_record(load(latest))
+    saved_editions(root)
+    public = output_directory(root, config)
+    for folder in (public, public / "archives", root / "private", logs_directory(root, config)):
+        with tempfile.TemporaryFile(dir=folder):
+            pass  # The directory is writable.
+    with tempfile.TemporaryDirectory(prefix="aim-") as work:
+        command, environment = codex_sandbox(config, Path(work))
         try:
-            process.communicate(prompt.encode("utf-8"), timeout=timeout)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            # Also terminate any descendants of the process.
+            subprocess.run(command + ["--version"], env=environment, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60, check=True)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError("Codex does not start inside the bubblewrap sandbox: "
+                               + (exc.stderr.strip() or "exit code %d" % exc.returncode)) from None
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Codex does not start inside the bubblewrap sandbox: no answer") from None
+
+
+def run_codex(root, config, prompt, logbase, output_schema=SCHEMA):
+    """One paid Codex call; its events, errors and JSON answer stay in the logs directory."""
+    with tempfile.TemporaryDirectory(prefix="aim-") as temporary:
+        work = Path(temporary)
+        sandbox, environment = codex_sandbox(config, work)
+        (work / "schema.json").write_text(dumps(output_schema), encoding="utf-8")
+        # The CLI writes the final output with -o; the agent has no write access.
+        command = sandbox + ["--search", "exec", "--skip-git-repo-check",
+                             "--sandbox", "read-only", "-c", 'approval_policy="never"',
+                             "--ephemeral", "--json", "--color", "never",
+                             "--output-schema", str(work / "schema.json"),
+                             "-o", str(work / "response.json")]
+        if config.get("model"):
+            command += ["--model", config["model"]]
+        command += ["-"]
+        logging.info("Codex research; logs: %s.*", logbase)
+        with Path(str(logbase) + ".events.jsonl").open("wb") as out, \
+                Path(str(logbase) + ".stderr.log").open("wb") as err:
+            process = subprocess.Popen(command, env=environment, stdin=subprocess.PIPE,
+                                       stdout=out, stderr=err, start_new_session=True)
             try:
-                os.killpg(process.pid, signal.SIGTERM)
-                process.communicate(timeout=10)
-            except ProcessLookupError:
-                pass
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.communicate()
-            raise RuntimeError("Codex run interrupted or timed out")
-    if process.returncode:
-        raise RuntimeError("Codex failed (code %s); see %s.stderr.log" % (process.returncode, logbase))
-    if not response.exists():
-        raise RuntimeError("Codex produced no JSON response")
-    # Fail safe if no completed web search event is visible.
-    # This check guarantees neither complete coverage nor fact checking.
-    web_seen = False
-    with events.open(encoding="utf-8") as stream:
-        for line in stream:
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            item = event.get("item", {})
-            if (event.get("type") == "item.completed" and isinstance(item, dict)
-                    and item.get("type") == "web_search"):
-                web_seen = True
-    if not web_seen:
-        raise RuntimeError("No completed web_search event: edition not published. "
-                           "Check the logs and your CLI's compatibility.")
+                process.communicate(prompt.encode("utf-8"), timeout=config["timeout_seconds"])
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                # Also terminate any descendants of the process.
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                    process.communicate(timeout=10)
+                except ProcessLookupError:
+                    pass
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.communicate()
+                raise RuntimeError("Codex run interrupted or timed out")
+        if process.returncode:
+            raise RuntimeError("Codex failed (code %s); see %s.stderr.log" % (process.returncode, logbase))
+        if not (work / "response.json").exists():
+            raise RuntimeError("Codex produced no JSON response")
+        # Paid research: keep the raw answer even if its validation fails later.
+        response = Path(str(logbase) + ".response.json")
+        shutil.copyfile(work / "response.json", response)
     return load(response)
+
+
+def research(root, config, prompt, logbase, today):
+    """A Codex research call and its digest, cleaned and validated."""
+    digest = clean_digest(run_codex(root, config, prompt, logbase), today)
+    validate_digest(digest, today)
+    events = Path(str(logbase) + ".events.jsonl").read_text(encoding="utf-8", errors="replace")
+    if '"web_search"' not in events:
+        # A changed event format in a newer CLI must not cost the edition.
+        logging.warning("No web search event in %s.events.jsonl", logbase)
+        digest = dict(digest, coverage=digest["coverage"][:59] + [
+            "The research log of this edition shows no web search; its coverage could not be confirmed."])
+    return digest
 
 
 LEAD_REVIEW_INSTRUCTIONS = """
@@ -2595,7 +2542,7 @@ it pending. Never use a third-party snippet as the primary source for a claim.
 """
 
 
-def review_leads(root, config, prompt, digest, leads, gaps, now, work, logbase):
+def review_leads(root, config, prompt, digest, leads, gaps, now, logbase):
     """Check priority candidates in a second pass and surface unresolved leads."""
     if digest['status'] == 'failed':
         return digest, [], []
@@ -2616,28 +2563,32 @@ def review_leads(root, config, prompt, digest, leads, gaps, now, work, logbase):
         by_id = {f'lead-{index}': lead for index, lead in enumerate(batch, 1)}
         review_prompt = prompt + LEAD_REVIEW_INSTRUCTIONS + dumps({'draft': digest, 'candidates': by_id})
         try:
-            response = run_codex(root, config, review_prompt, work, logbase, LEAD_REVIEW_SCHEMA)
-            validate(response, LEAD_REVIEW_SCHEMA, 'lead review')
-            revised = response['digest']
+            response = run_codex(root, config, review_prompt, logbase, LEAD_REVIEW_SCHEMA)
+            revised = clean_digest(response['digest'], now.date())
             validate_digest(revised, now.date())
             if revised['status'] == 'failed' or (digest['items'] and not revised['items']):
                 raise ValueError('lead review returned an unusable digest')
-            reviews = {review['id']: review for review in response['reviews']}
-            if len(reviews) != len(response['reviews']) or reviews.keys() - by_id.keys():
-                raise ValueError('duplicate or unknown lead review ID')
+            # An invalid review is ignored: its lead stays pending.
+            reviews = {}
+            for review in response['reviews']:
+                try:
+                    validate(review, LEAD_REVIEW_SCHEMA['properties']['reviews']['items'], 'review')
+                    if review['primary_url']:
+                        safe_url(review['primary_url'])
+                    reviews[review['id']] = review
+                except (ValueError, KeyError) as exc:
+                    logging.warning('Lead review ignored (%s)', exc)
             cited = {source['url'].rstrip('/') for item in revised['items'] for source in item['sources']}
             for identifier, lead in by_id.items():
                 review = reviews.get(identifier)
                 primary = review['primary_url'] if review else None
-                if primary:
-                    safe_url(primary)
                 if (not review or review['decision'] == 'pending' or not primary or
                         (review['decision'] == 'included' and primary.rstrip('/') not in cited)):
                     pending.append(lead)
                 else:
                     decisions.append(dict(review, url=lead['url']))
             digest = revised
-        except (OSError, RuntimeError, ValueError, KeyError):
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             logging.warning('Lead review failed. See %s.*', logbase)
             pending = all_candidates[:MAX_TRACKED_LEADS]
             decisions = []
@@ -2645,16 +2596,15 @@ def review_leads(root, config, prompt, digest, leads, gaps, now, work, logbase):
     if len(all_candidates) > MAX_TRACKED_LEADS:
         coverage.append('Priority lead collection reached its tracking limit. Some leads were not retained.')
     if pending:
+        # Only their number: these URLs come from search results and were not checked.
         coverage.append(f'{len(pending)} priority research lead(s) await primary-source review. '
                         'AIM will retry them in a later edition.')
-        coverage.extend('Pending research lead: ' + lead['url'] for lead in pending[:5])
     if coverage:
-        digest = dict(digest, status='partial', coverage=digest['coverage'][:60 - len(coverage)] + coverage)
+        digest = dict(digest, coverage=digest['coverage'][:60 - len(coverage)] + coverage)
     return digest, pending, decisions
 
 
 def update(root, refresh=False):
-    import uuid
     now = datetime.now(PARIS)
     config = runtime_config(root)
     public = output_directory(root, config)
@@ -2662,8 +2612,6 @@ def update(root, refresh=False):
     previous = load(state_path) if state_path.exists() else None
     if (not refresh and previous and not previous.get("retrospective") and
             datetime.fromisoformat(previous["generated_at"]).astimezone(PARIS).date() == now.date()
-            and previous.get("language") == OUTPUT_LANGUAGE
-            and previous.get("output_dir") == str(public)
             and (public / "index.html").exists()):
         logging.info("A valid edition already exists today; no Codex call. "
                      "Use --force to run the research again")
@@ -2690,56 +2638,55 @@ def update(root, refresh=False):
     })
     stem = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     logbase = logs_directory(root, config) / stem
-    with tempfile.TemporaryDirectory(prefix="run-", dir=root / "private") as temporary:
-        work = Path(temporary)
-        digest = run_codex(root, config, prompt, work, logbase)
-        validate_digest(digest, now.date())
-        web_leads = web_research_leads(Path(str(logbase) + '.events.jsonl'), now)
-        # Topical GitHub leads and flagged web results receive a second review.
-        # Other GitHub discoveries are available to the first editorial pass.
-        priority_github = [lead for lead in github_leads if MATH_RESEARCH_LEAD.search(lead['text'])]
-        official = official_x_leads(x_feeds, now)
-        official.extend(lead for lead in web_leads if official_research_channel(lead['url']))
-        other_web = [lead for lead in web_leads if not official_research_channel(lead['url'])]
-        # Give official announcements first review while leaving space for earlier
-        # pending work, quieter releases, and independent reports.
-        share = MAX_REVIEW_LEADS // 4
-        leads = (official[:2 * share] + pending[:share] + priority_github[:share // 2]
-                 + other_web[:share // 2] + official[2 * share:] + pending[share:]
-                 + priority_github[share // 2:] + other_web[share // 2:])
-        digest, pending, decisions = review_leads(
-            root, config, prompt, digest, leads, github_gaps, now, work,
-            logbase.with_name(stem + '-review'))
-    validate_digest(digest, now.date())
+    digest = research(root, config, prompt, logbase, now.date())
+    web_leads = web_research_leads(Path(str(logbase) + '.events.jsonl'), now)
+    # Topical GitHub leads and flagged web results receive a second review.
+    # Other GitHub discoveries are available to the first editorial pass.
+    priority_github = [lead for lead in github_leads if MATH_RESEARCH_LEAD.search(lead['text'])]
+    official = official_x_leads(x_feeds, now)
+    official.extend(lead for lead in web_leads if official_research_channel(lead['url']))
+    other_web = [lead for lead in web_leads if not official_research_channel(lead['url'])]
+    # Give official announcements first review while leaving space for earlier
+    # pending work, quieter releases, and independent reports.
+    share = MAX_REVIEW_LEADS // 4
+    leads = (official[:2 * share] + pending[:share] + priority_github[:share // 2]
+             + other_web[:share // 2] + official[2 * share:] + pending[share:]
+             + priority_github[share // 2:] + other_web[share // 2:])
+    digest, pending, decisions = review_leads(
+        root, config, prompt, digest, leads, github_gaps, now, logbase.with_name(stem + '-review'))
     if digest["status"] == "failed":
         raise RuntimeError("Unusable research: " + digest["summary"])
     if refresh:
         digest = merge_refresh(digest, same_day_editions(root, now))
-        validate_digest(digest, now.date())
     # No mechanical deduplication: corrections may reuse the same URLs.
-    archive_name = stem + ".html"
     record = {"generated_at": now.isoformat(), "window_start": start.isoformat(),
-              "archive": archive_name, "digest": digest,
-              "pending_leads": pending, "lead_reviews": decisions,
-              "language": OUTPUT_LANGUAGE, "output_dir": str(public)}
-    # Stage all navigation, archives and search before promoting the public index.
+              "archive": stem + ".html", "digest": digest,
+              "pending_leads": pending, "lead_reviews": decisions}
+    validate_record(record)
+    # The research is saved first; the public index is replaced last.
     atomic_write(root / "private" / ("edition-" + stem + ".json"), dumps(record))
     render_saved(root, latest_override=record)
     atomic_write(state_path, dumps(record))
-    atomic_write(root / "private/last_attempt.json", dumps({"at": now.isoformat(), "status": "success"}))
     logging.info("Page updated: %s; status: %s", public / "index.html", digest["status"])
     # Rotate only this script's own Codex logs, after a success.
     cutoff = now.timestamp() - 30 * 86400
-    for pattern in ["*.events.jsonl", "*.stderr.log"]:
-        for path in logs_directory(root, config).glob(pattern):
+    for path in logs_directory(root, config).iterdir():
+        if path.name.endswith(CODEX_LOGS):
             if path.is_file() and path.stat().st_mtime < cutoff:
                 path.unlink()
 
 
+class ErrorCount(logging.Handler):
+    """Count the logged errors: they decide the exit code."""
+    count = 0
+
+    def emit(self, record):
+        self.count += 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--private-dir", "--root", dest="root", type=Path,
-                        required=True,
+    parser.add_argument("--private-dir", dest="root", type=Path, required=True,
                         help="Private directory (required)")
     parser.add_argument("--init", action="store_true", help="Initialize without calling Codex")
     parser.add_argument("--output-dir", type=str,
@@ -2753,12 +2700,10 @@ def main(argv=None):
                         help="Directory to add to PATH; repeatable (settings: extra_path)")
     parser.add_argument("--timeout-seconds", type=int,
                         help="Codex timeout, 30 to 7200 seconds (settings: timeout_seconds; default: 1800)")
-    parser.add_argument("--migrate-from", type=Path,
-                        help="With --init: import data from an older installation without deleting it")
     parser.add_argument("--demo", action="store_true", help="Create demo.html in output_dir without network or model calls")
-    parser.add_argument("--render-only", "--rebuild-html", action="store_true", dest="render_only",
+    parser.add_argument("--render-only", action="store_true",
                         help="Rebuild the HTML of the latest edition and JSON archives, without calling Codex")
-    parser.add_argument("--force", "--refresh", action="store_true", dest="refresh",
+    parser.add_argument("--force", action="store_true",
                         help="Run the Codex research again even if an edition exists today (may make API calls)")
     parser.add_argument("--bootstrap-month", action="store_true",
                         help="Rebuild the previous rolling month day by day, then create the current edition; resumes automatically")
@@ -2775,10 +2720,7 @@ def main(argv=None):
     parser.add_argument("--source-note", help="With --add-source or --update-source: selection instructions; empty string to clear")
     parser.add_argument("--source-kind", choices=SOURCE_KINDS, help="Source type; detected automatically by default")
     parser.add_argument("--source-url", help="With --update-source: new URL or new handle")
-    twitter_auth = parser.add_mutually_exclusive_group()
-    twitter_auth.add_argument('--twitter-token-file', type=Path,
-                              help='Private 0600 text file containing only the X Bearer Token')
-    twitter_auth.add_argument('--twitter-credentials', type=Path,
+    parser.add_argument('--twitter-credentials',
                         help='Private 0600 JSON file containing bearer_token; enables X API collection '
                              '(settings: twitter.credentials, relative to the private directory)')
     parser.add_argument('--twitter-monthly-budget', type=int, metavar='CENTS',
@@ -2789,8 +2731,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.expanduser().resolve()
     try:
-        # Only settings.json: the older config.json may hold stale paths saved at initialization.
-        settings = private_settings(root, ("settings.json",))
+        settings = private_settings(root)
         twitter = settings.get("twitter", {})
         if not isinstance(twitter, dict):
             raise ValueError("twitter must be a JSON object")
@@ -2802,17 +2743,8 @@ def main(argv=None):
             timeout_seconds=settings_value(args.timeout_seconds, settings, "timeout_seconds", 1800, int))
         budget = settings_value(args.twitter_monthly_budget, twitter, "monthly_budget_cents", 500, int)
         max_posts = settings_value(args.twitter_max_posts, twitter, "max_posts", 30, int)
-        credential_file = args.twitter_token_file or args.twitter_credentials
-        plain_text = args.twitter_token_file is not None
-        if credential_file is None:
-            if twitter.get("credentials") and twitter.get("token_file"):
-                raise ValueError("give twitter.credentials or twitter.token_file, not both")
-            key = "token_file" if twitter.get("token_file") else "credentials"
-            if twitter.get(key):
-                credential_file = Path(settings_value(None, twitter, key, "", str)).expanduser()
-                if not credential_file.is_absolute():
-                    credential_file = root / credential_file
-                plain_text = key == "token_file"
+        # A relative path is taken from the private directory.
+        credentials = settings_value(args.twitter_credentials, twitter, "credentials", "", str)
     except (OSError, ValueError) as exc:
         parser.error(f"settings.json: {exc}")
     if not 30 <= options["timeout_seconds"] <= 7200:
@@ -2820,13 +2752,12 @@ def main(argv=None):
     RUNTIME_OPTIONS.update(output_dir=args.output_dir, **options)
     if not 0 <= budget <= 100000 or not 5 <= max_posts <= 1000:
         parser.error('Twitter budget must be 0..100000 cents and max-posts 5..1000')
-    TWITTER_OPTIONS.update(credentials=credential_file.expanduser().absolute()
-                           if credential_file else None, plain_text=plain_text,
+    TWITTER_OPTIONS.update(credentials=root / Path(credentials).expanduser() if credentials else None,
                            budget_cents=budget, max_posts=max_posts)
     sources_mode = (args.list_sources or args.add_source is not None or args.update_source is not None
                     or args.disable_source is not None or args.enable_source is not None)
-    if args.refresh and (args.init or args.demo or args.render_only or args.bootstrap_month or sources_mode):
-        parser.error("--force/--refresh is a separate research run; do not combine it with another action")
+    if args.force and (args.init or args.demo or args.render_only or args.bootstrap_month or sources_mode):
+        parser.error("--force is a separate research run; do not combine it with another action")
     if sources_mode and (args.init or args.demo or args.render_only or args.bootstrap_month):
         parser.error("Source management is a separate offline action; do not combine it with an edition or --init")
     if any(value is not None for value in (args.source_name, args.source_note, args.source_kind)):
@@ -2844,15 +2775,10 @@ def main(argv=None):
             parser.error("--max-history-days requires --bootstrap-month and an integer between 1 and 31")
     if args.render_only and (args.init or args.demo):
         parser.error("--render-only cannot be combined with --init or --demo")
-    if args.migrate_from is not None and not args.init:
-        parser.error("--migrate-from must be used with --init")
     os.umask(0o077)  # Private by default; only HTML files are 0644.
     try:
         RUNTIME_OPTIONS["output_dir"] = str(output_directory(root, runtime_config(root)))
-        if args.migrate_from is not None:
-            public, copied = migrate_legacy(root, args.migrate_from, output_dir=args.output_dir)
-        else:
-            public = initialize(root, output_dir=args.output_dir)
+        public = initialize(root)
     except (OSError, ValueError, RuntimeError) as exc:
         print("Initialization failed: " + str(exc), file=sys.stderr)
         return 1
@@ -2863,10 +2789,9 @@ def main(argv=None):
                 or credential_path == project or project in credential_path.parents):
             print('Twitter credentials must be outside the public directory and repository', file=sys.stderr)
             return 1
+    errors = ErrorCount(logging.ERROR)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[logging.StreamHandler(sys.stdout)], force=True)
-    if args.migrate_from is not None:
-        logging.info("Migration: %d files copied; originals kept.", copied)
+                        handlers=[logging.StreamHandler(sys.stdout), errors], force=True)
     if "htdocs" in root.parts:
         logging.warning("Private directory under htdocs: %s. A 'Require all denied' .htaccess "
                         "is installed, but its enforcement by the server is NOT verified. "
@@ -2879,38 +2804,25 @@ def main(argv=None):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            logging.info("A run is already in progress; nothing changed")
-            return 2 if sources_mode else 0
+            logging.error("A run is already in progress; nothing changed")
+            return 2
         try:
             if sources_mode:
                 manage_sources(root, args)
             elif args.demo:
                 now = datetime.now(PARIS)
-                digest = demo_digest()
-                atomic_write(public / "demo.html", page(digest, now, now, [], demo=True), mode=0o644)
+                atomic_write(public / "demo.html", page(demo_digest(), now, now, [], demo=True), mode=0o644)
                 logging.info("Demo: %s", public / "demo.html")
             elif args.render_only:
                 render_saved(root)
-            elif args.bootstrap_month:
-                if TWITTER_OPTIONS['credentials']:
-                    twitter_credentials(TWITTER_OPTIONS['credentials'], TWITTER_OPTIONS.get('plain_text', False))
-                if bootstrap_month(root, max_days=args.max_history_days):
-                    update(root)
             else:
-                if TWITTER_OPTIONS['credentials']:
-                    twitter_credentials(TWITTER_OPTIONS['credentials'], TWITTER_OPTIONS.get('plain_text', False))
-                update(root, refresh=args.refresh)
-            return 0
+                preflight(root)
+                if not args.bootstrap_month or bootstrap_month(root, max_days=args.max_history_days):
+                    update(root, refresh=args.force)
         except Exception as exc:
             logging.exception("Failure: %s", exc)
-            # A rendering failure is not a failed research attempt.
-            if not args.render_only and not sources_mode:
-                try:
-                    atomic_write(root / "private/last_attempt.json", dumps({
-                        "at": datetime.now(PARIS).isoformat(), "status": "failed", "error": str(exc)}))
-                except OSError:
-                    logging.exception("Could not write the failure state")
-            return 1
+    # Non-zero as soon as an error was logged, even if an edition was published.
+    return 1 if errors.count else 0
 
 
 if __name__ == "__main__":

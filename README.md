@@ -6,8 +6,10 @@ research and synthesize them, and publishes static HTML pages with an archive.
 
 ![AIM layout preview built with --demo, with fictional content](docs/screenshot.png)
 
-AIM requires Python 3.11 or later on a Unix-like system and the Codex CLI. The
-script uses only the standard library. It is released under the [MIT licence](LICENSE).
+AIM requires Python 3.11 or later on Linux, the Codex CLI and
+[bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`; on Debian:
+`apt install bubblewrap`). The script uses only the standard library. It is
+released under the [MIT licence](LICENSE).
 
 ## Local settings
 
@@ -26,9 +28,7 @@ site/
 
 [`settings.example.json`](settings.example.json) shows the settings. Only
 `output_dir`, the public target, is required; relative paths are resolved from
-the private directory. Older installations may keep `output_dir` in
-`config.json`; AIM reads the other keys only from `settings.json`, since older
-`config.json` files may hold stale paths.
+the private directory.
 
 | Key | Meaning | Default |
 |---|---|---|
@@ -38,12 +38,13 @@ the private directory. Older installations may keep `output_dir` in
 | `extra_path` | Directories added to PATH | `[]` |
 | `timeout_seconds` | Codex timeout, 30 to 7200 | 1800 |
 | `logs_dir` | Codex logs directory | `logs` |
-| `twitter.credentials` or `twitter.token_file` | X credentials, see below | none: no X requests |
+| `twitter.credentials` | X credentials file, see below | none: no X requests |
 | `twitter.monthly_budget_cents` | X budget per calendar month, USD cents | 500 |
 | `twitter.max_posts` | X post reads per research window | 30 |
 
-Each key has a command-line option of the same name (`--codex-bin`,
-`--twitter-monthly-budget`, …) that overrides it for one run.
+Each key has a command-line option that overrides it for one run: `--output-dir`,
+`--codex-bin`, `--model`, `--extra-path`, `--timeout-seconds`, `--logs-dir`,
+`--twitter-credentials`, `--twitter-monthly-budget` and `--twitter-max-posts`.
 
 ```sh
 git clone https://github.com/djalilchafai/aim.git /absolute/path/to/aim
@@ -66,7 +67,37 @@ with `crontab -e`:
 ```
 
 If the web server is another machine, append your synchronization command to
-the same line, for example `; unison PROFILE -batch`.
+the same line, for example `; unison PROFILE -batch`. A page whose content did
+not change is not rewritten, so only the new pages are synchronized.
+
+A daily run makes at most two Codex calls, the research and the review of
+priority leads, each limited by `timeout_seconds`: it lasts at most about twice
+that, one hour with the default.
+
+The exit code is 0 only when nothing went wrong. It is not 0 when another run
+holds the lock, when the run failed, or when an edition was published although
+an error was logged on the way, for example an unreadable X budget state.
+
+## Checks before paying, and the Codex sandbox
+
+Before any paid call (X API, Codex), AIM checks everything that is free: the
+settings, the sources, every saved edition, that the public and private
+directories are writable, that `bwrap` and Codex are installed, and that
+`codex --version` runs inside the sandbox. A failed check stops the run.
+
+Codex reads web pages that may try to give it instructions, so AIM runs it
+inside bubblewrap. There Codex sees only the system directories (read-only),
+its own program (read-only), its state directory `~/.codex` (or `CODEX_HOME`)
+and an empty working directory. The rest of the home directory, the private
+directory and the X credentials do not exist for it. It keeps network access
+and receives only these environment variables: `PATH`, `HOME`, `LANG`,
+`CODEX_HOME` and the proxy and certificate variables. Log in beforehand with
+`codex login`; an API key in the environment is not passed on. If Codex needs
+Node.js, Node.js must be installed outside the home directory.
+
+Codex's JSON answers are validated entry by entry: an entry or a source link
+with invalid data is dropped with a warning in the log, and the rest is
+published. The raw answers are kept with the Codex logs.
 
 ## Research and options
 
@@ -102,43 +133,38 @@ These defaults apply to newly initialized installations; existing `sources.json`
 files are preserved. Use `--add-source` to add these outlets to an existing installation.
 
 After changing the webpage interface, use `--render-only` to rebuild the latest page,
-archive pages, and archive browser from saved editions without calling Codex:
+archive pages, and archive browser from saved editions without calling Codex.
+A saved edition is required:
 
 ```sh
-python3 aim.py --render-only --private-dir /path/to/private-data --output-dir /path/to/html
+python3 aim.py --render-only --private-dir /path/to/private-data
 ```
 
-`--render-only` and `--rebuild-html` are aliases. A saved edition is required.
-
 Ordinary runs skip research when today's edition already exists, including an
-edition with partial coverage. Adding Twitter credentials does not bypass this
-daily limit. Use `--force` (alias `--refresh`) to recreate today's page with fresh
+edition with partial coverage. Use `--force` to recreate today's page with fresh
 research over the original coverage window. Earlier entries from today remain
 eligible for inclusion; saved entries are retained when the refresh finds no
 replacement, up to the six-entry edition limit. Matching titles or source URLs
 allow fresh entries to replace older ones, including corrections. Earlier
-editions remain archived, with the normal Twitter budget checks:
+editions remain archived. `--force` calls Codex and may use paid X reads; keep
+it out of the normal daily cron entry:
 
 ```sh
-python3 aim.py --force --private-dir /path/to/private-data --output-dir /path/to/html
+python3 aim.py --force --private-dir /path/to/private-data
 ```
 
-Include your usual Twitter options when refreshing with X coverage. Refreshing
-calls Codex and may use paid API reads; keep it out of the normal daily cron entry.
-
-`--private-dir` (alias `--root`) is mandatory for every run, including
-initialization and offline actions; the public target comes from `output_dir` in
-`settings.json` or from `--output-dir`. `--help` can be used without them. The
-public HTML and private data directories must be separate and must not contain
-one another. There are no default paths for these parameters.
+`--private-dir` is mandatory for every run, including initialization and
+offline actions; the public target comes from `output_dir` in `settings.json`
+or from `--output-dir`. `--help` can be used without them. The public HTML and
+private data directories must be separate and must not contain one another.
 
 Application messages go to stdout; argument and initialization errors go to
 stderr. The script does not create a rotating application log. For cron, redirect
 both streams to a private log file as shown in the example, and arrange rotation
 if needed. The script sets its own private-file umask.
 
-Codex event/error files are kept in `logs/` under the private directory, with
-automatic cleanup; `logs_dir` or `--logs-dir` changes this location. The logs
+Codex's events, errors and JSON answers are kept for 30 days in `logs/` under the
+private directory; `logs_dir` or `--logs-dir` changes this location. The logs
 directory must not overlap the public HTML directory. The inherited PATH is used
 unless extended with `extra_path` or `--extra-path`.
 
@@ -198,43 +224,22 @@ AIM makes one additional Codex call when priority leads need review. The review
 prioritizes topical official announcements found in direct X feeds or web search.
 It also takes up topical GitHub candidates and formalization-related mentions
 found in the first pass's search results. It asks for primary-source verification and records
-inclusions and exclusions in the private edition record. Outstanding leads make
-the edition partial and are retried for up to seven days. The retry queue holds
-up to 48 leads, with up to 16 reviewed per daily run.
+inclusions and exclusions in the private edition record. Outstanding leads are
+retried for up to seven days; the coverage notes give their number, not their
+addresses. The retry queue holds up to 48 leads, with up to 16 reviewed per
+daily run.
 
 ## Optional Twitter/X API coverage
 
-Create an app in the [X Developer Console](https://console.x.com/) and obtain its
+AIM only reads X: it never posts, likes or follows. Create an app in the
+[X Developer Console](https://console.x.com/) and obtain its
 Bearer Token. API access uses prepaid credits. Set a **$5 spending limit** in the
 console; this is the authoritative account-wide billing safeguard.
 See [access instructions](https://docs.x.com/x-api/getting-started/getting-access)
 and [pricing](https://docs.x.com/x-api/getting-started/pricing).
 
-Create a private text file, for example `/path/to/private-data/twitter.token`,
-containing **only the Bearer Token** copied from your app's **Keys and tokens**
-section. A trailing newline is fine. Keep the file **outside this repository and
-the public HTML directory**. Do not put your Gmail password in it.
-
-The file must belong to the current user, be a regular file (not a symlink), and
-have no group/other permissions:
-
-```sh
-chmod 600 /path/to/private-data/twitter.token
-```
-
-Enable collection in `settings.json` (paths relative to the private directory):
-
-```json
-"twitter": {"token_file": "twitter.token", "monthly_budget_cents": 500, "max_posts": 30}
-```
-
-or for one run with `--twitter-token-file`, `--twitter-monthly-budget` and
-`--twitter-max-posts`. The budget is in **USD cents**: `500` means $5, `200`
-means $2. The post limit is shared across accounts. Without credentials, AIM
-makes no X requests.
-
-The JSON format is also supported, with `"credentials": "twitter.json"` in the
-`twitter` settings or `--twitter-credentials /path/to/private-data/twitter.json`:
+Put the Bearer Token, copied from your app's **Keys and tokens** section, in a
+private JSON file, for example `/path/to/private-data/twitter.json`:
 
 ```json
 {
@@ -242,8 +247,25 @@ The JSON format is also supported, with `"credentials": "twitter.json"` in the
 }
 ```
 
-Use one credential setting or option at a time. Both formats have the same privacy and file
-permission requirements. The token itself is never a command-line argument.
+Keep the file **outside this repository and the public HTML directory**. It must
+belong to the current user, be a regular file (not a symlink), and have no
+group/other permissions:
+
+```sh
+chmod 600 /path/to/private-data/twitter.json
+```
+
+Enable collection in `settings.json` (a relative path is taken from the private
+directory):
+
+```json
+"twitter": {"credentials": "twitter.json", "monthly_budget_cents": 500, "max_posts": 30}
+```
+
+or for one run with `--twitter-credentials`, `--twitter-monthly-budget` and
+`--twitter-max-posts`. The budget is in **USD cents**: `500` means $5, `200`
+means $2. The post limit is shared across accounts. Without credentials, AIM
+makes no X requests. The token itself is never a command-line argument.
 Initialization, source management, demos and HTML-only rebuilding make no X calls.
 
 Enabled X sources, including legacy `Name — X : @handle` entries, are collected.
@@ -267,12 +289,14 @@ Token values and upstream error bodies are never passed to Codex or logged.
 The ledger resets at the start of each **UTC calendar month**, which can differ
 from X's billing cycle. It tracks this installation only, not other apps or users,
 and prices may change. Keep the console spending limit enabled, and do not delete
-the state file to resume collection: deleting it loses budget accounting.
+the state file to resume collection: deleting it loses budget accounting. If the
+state file is unreadable, AIM makes no X request, publishes the edition without
+X, logs an error and ends with a non-zero exit code until the file is repaired.
 At current prices $5 buys roughly 1,000 post reads before user lookup costs;
 30 reads/day leaves some room for lookups in a 31-day month. This bounds costs,
 but does not guarantee full coverage of all configured accounts.
 
-Run the offline collector checks with:
+Run the offline tests with:
 
 ```sh
 python3 -m unittest discover -s tests -v
