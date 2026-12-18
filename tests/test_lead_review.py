@@ -63,7 +63,7 @@ class LeadReviewTests(unittest.TestCase):
             }]}
             with patch.object(aim, 'run_codex', return_value=response) as codex:
                 digest, pending, reviewed = aim.review_leads(
-                    work, {}, 'Find relevant research.', self.digest, leads, [], self.now, work, work / 'review')
+                    work, {}, 'Find relevant research.', self.digest, leads, [], self.now, work / 'review')
             self.assertIn('primary repository', codex.call_args.args[2])
             self.assertEqual(digest, revised)
             self.assertEqual(pending, [])
@@ -114,8 +114,18 @@ class LeadReviewTests(unittest.TestCase):
                     'digest': self.digest, 'reviews': reviews}):
                 work = Path('/unused')
                 digest, pending, decided = aim.review_leads(
-                    work, {}, 'Find relevant research.', self.digest, [lead], [], self.now, work, work / 'review')
-                self.assertEqual(digest['status'], 'partial')
+                    work, {}, 'Find relevant research.', self.digest, [lead], [], self.now, work / 'review')
+                # The model's status is kept; pending leads are counted, their URLs stay private.
+                self.assertEqual(digest['status'], 'no_news')
                 self.assertEqual(pending, [lead])
                 self.assertEqual(decided, [])
-                self.assertIn('Pending research lead: ' + self.primary, digest['coverage'])
+                self.assertIn('1 priority research lead(s) await', digest['coverage'][-1])
+                self.assertNotIn(self.primary, ' '.join(digest['coverage']))
+
+    def test_github_gaps_are_reported_without_changing_the_status(self):
+        work = Path('/unused')
+        digest, pending, decided = aim.review_leads(
+            work, {}, 'Find relevant research.', self.digest, [], ['GitHub openai repos request returned HTTP 403.'],
+            self.now, work / 'review')
+        self.assertEqual(digest['status'], 'no_news')
+        self.assertIn('HTTP 403', digest['coverage'][-1])

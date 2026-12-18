@@ -13,7 +13,7 @@ class CliTests(unittest.TestCase):
             base = Path(directory)
             root = base / "private-data"
             root.mkdir()
-            (root / "config.json").write_text('{"output_dir": "../html"}')
+            (root / "settings.json").write_text('{"output_dir": "../html"}')
             common = ["--private-dir", str(root), "--demo"]
             self.assertEqual(aim.main(common), 0)
             self.assertTrue((base / "html/demo.html").is_file())
@@ -29,7 +29,7 @@ class CliTests(unittest.TestCase):
             base = Path(directory)
             root = base / 'private-data'
             root.mkdir()
-            config = root / 'config.json'
+            config = root / 'settings.json'
             old = '{"logs_dir":"/chome/unavailable", "codex_bin":"missing"}\n'
             config.write_text(old)
             common = ['--private-dir', str(root), '--output-dir', str(base / 'html')]
@@ -41,7 +41,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(aim.runtime_config(root)['codex_bin'], '/custom/codex')
             self.assertEqual(config.read_text(), old)
             # Without options, the private settings give the values.
-            (root / 'settings.json').write_text('{"codex_bin": "/settings/codex", "twitter": {"credentials": "x.json", "max_posts": 7}}\n')
+            config.write_text('{"codex_bin": "/settings/codex", "twitter": {"credentials": "x.json", "max_posts": 7}}\n')
             self.assertEqual(aim.main(common + ['--init']), 0)
             self.assertEqual(aim.runtime_config(root)['logs_dir'], 'logs')
             self.assertEqual(aim.runtime_config(root)['codex_bin'], '/settings/codex')
@@ -57,29 +57,33 @@ class CliTests(unittest.TestCase):
             root.mkdir(mode=0o700)
             settings = root / 'settings.json'
             common = ['--private-dir', str(root), '--output-dir', str(base / 'html'), '--demo']
-            settings.write_text('{"twitter": {"token_file": "x.token", "monthly_budget_cents": 200}}')
+            settings.write_text('{"twitter": {"credentials": "x.json", "monthly_budget_cents": 200}}')
             self.assertEqual(aim.main(common), 0)
-            self.assertEqual(aim.TWITTER_OPTIONS['credentials'], root / 'x.token')
-            self.assertTrue(aim.TWITTER_OPTIONS['plain_text'])
+            self.assertEqual(aim.TWITTER_OPTIONS['credentials'], root / 'x.json')
             self.assertEqual(aim.TWITTER_OPTIONS['budget_cents'], 200)
             self.assertEqual(aim.main(common + ['--twitter-monthly-budget', '300']), 0)
             self.assertEqual(aim.TWITTER_OPTIONS['budget_cents'], 300)
-            for bad in ('{"twitter": {"token_file": "a", "credentials": "b"}}', '{"timeout_seconds": "60"}',
+            for bad in ('{"twitter": {"credentials": 1}}', '{"timeout_seconds": "60"}',
                         '{"extra_path": "/bin"}', '{"twitter": []}', '{"twitter": {"max_posts": 2}}'):
                 settings.write_text(bad)
                 with self.assertRaises(SystemExit), patch('sys.stderr'):
                     aim.main(common)
 
-    def test_config_json_gives_only_the_output_dir(self):
+    def test_removed_options_and_older_config_json_are_refused(self):
         with tempfile.TemporaryDirectory() as directory, \
-                patch.dict(aim.RUNTIME_OPTIONS), patch.dict(aim.TWITTER_OPTIONS):
+                patch.dict(aim.RUNTIME_OPTIONS), patch.dict(aim.TWITTER_OPTIONS), patch('sys.stderr'):
             base = Path(directory)
             root = base / 'private-data'
             root.mkdir(mode=0o700)
-            (root / 'config.json').write_text('{"output_dir": "../html", "codex_bin": "/stale/codex"}')
-            self.assertEqual(aim.main(['--private-dir', str(root), '--demo']), 0)
-            self.assertTrue((base / 'html/demo.html').is_file())
-            self.assertEqual(aim.runtime_config(root)['codex_bin'], 'codex')
+            (root / 'config.json').write_text('{"output_dir": "../html"}')
+            self.assertEqual(aim.main(['--private-dir', str(root), '--demo']), 1)
+            self.assertFalse((base / 'html').exists())
+            for old in (['--root', str(root)], ['--private-dir', str(root), '--refresh'],
+                        ['--private-dir', str(root), '--rebuild-html'],
+                        ['--private-dir', str(root), '--init', '--migrate-from', str(base)],
+                        ['--private-dir', str(root), '--twitter-token-file', 'x']):
+                with self.assertRaises(SystemExit):
+                    aim.main(old)
 
     def test_initialization_does_not_create_configuration_json(self):
         with tempfile.TemporaryDirectory() as directory, \

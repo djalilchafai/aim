@@ -36,7 +36,7 @@ class TwitterTests(unittest.TestCase):
         self.credentials.write_text('{"bearer_token":"FAKE_SECRET"}')
         self.credentials.chmod(0o600)
         self.options = patch.dict(aim.TWITTER_OPTIONS, credentials=self.credentials,
-                                  budget_cents=500, max_posts=30, plain_text=False)
+                                  budget_cents=500, max_posts=30)
         self.options.start()
         self.addCleanup(self.options.stop)
         self.end = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=1)
@@ -161,18 +161,17 @@ class TwitterTests(unittest.TestCase):
         self.assertEqual(result[0]['posts'], [])
         self.assertEqual(len(self.calls), 3)
 
-    def test_plain_token_file_collection_and_invalid_multiline_token(self):
-        self.credentials.write_text('  FAKE_SECRET\n')
-        aim.TWITTER_OPTIONS['plain_text'] = True
-        result = self.fetch(iter([self.user(), {'data': [], 'meta': {}}]))
-        self.assertEqual(result[0]['status'], 'ok')
-        self.credentials.write_text('FAKE_SECRET\nSECOND_LINE')
-        with self.assertRaisesRegex(ValueError, 'text file'):
-            aim.twitter_credentials(self.credentials, plain_text=True)
-        self.credentials.write_text('FAKE_SECRET')
-        self.credentials.chmod(0o644)
-        with self.assertRaisesRegex(ValueError, '0600'):
-            aim.twitter_credentials(self.credentials, plain_text=True)
+    def test_corrupt_state_skips_x_without_request_and_logs_an_error(self):
+        state = self.root / 'private/twitter-state.json'
+        for content in ('{"month": ', '{"month": "2026-12", "reserved_milliusd": "many"}'):
+            state.write_text(content)
+            with self.assertLogs(level='ERROR') as logs:
+                result = self.fetch(iter([]))
+            self.assertEqual(self.calls, [])
+            self.assertEqual(result[0]['status'], 'unavailable')
+            self.assertIn('budget state is unreadable', result[0]['limitations'])
+            self.assertIn('X collection skipped', logs.output[0])
+            self.assertEqual(state.read_text(), content)
 
     def test_redirects_never_forward_token(self):
         self.assertIsNone(aim.NoTwitterRedirect().redirect_request(
