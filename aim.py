@@ -1434,11 +1434,13 @@ html{scroll-padding-top:6rem}
 .skip-link{z-index:20}
 section[id],details{scroll-margin-top:6rem}
 .nav a[aria-current="page"]{color:var(--accent);font-weight:700}
-.edition-pager{display:inline-flex;align-items:center;gap:8px}
-.nav .edition-pager a,.edition-pager span{display:inline-grid;place-items:center;
- width:32px;height:36px;padding:0;font-size:20px;text-decoration:none;border-radius:5px}
+/* Navigation buttons, the same in AIM and AMW. */
+.edition-pager{display:inline-flex;align-items:center;gap:.35rem}
+.nav .edition-pager a,.edition-pager span{display:inline-grid;place-items:center;min-width:2.35rem;
+ height:2rem;padding:0;font-size:1.15rem;text-decoration:none;border-radius:.3rem;
+ border:1px solid var(--line-strong);background:var(--tint);color:var(--accent)}
 .nav .edition-pager a:hover{background:var(--tint-hover);text-decoration:none}
-.is-disabled{color:var(--muted);opacity:.4}
+.edition-pager .is-disabled{color:var(--muted);background:transparent;border-color:var(--line)}
 .masthead-inner{flex-wrap:wrap;gap:12px;padding-top:12px;padding-bottom:12px}
 .nav{flex:1;min-width:0;justify-content:flex-end;flex-wrap:nowrap;gap:16px}
 .nav>a,.edition-pager{flex-shrink:0}
@@ -1500,7 +1502,7 @@ PAGE_CSS += r"""
 .masthead-inner{min-height:56px;padding-top:0;padding-bottom:0}
 @media(max-width:720px){.masthead-inner{padding-top:0;padding-bottom:8px}}
 input,select{min-height:36px;padding:6px 11px}
-.nav .edition-pager a,.edition-pager span{height:30px}
+
 .hero{padding:16px 0 8px}
 .dek{font-size:14.5px;line-height:1.55}
 h1{font-size:clamp(1.6rem,3vw,2.1rem);margin:0 0 6px}
@@ -1731,8 +1733,8 @@ def edition_navigation(names, current, archive=False, label='Browse editions'):
                 + '" aria-label="' + html.escape(description, quote=True)
                 + '" title="' + html.escape(description, quote=True) + '">' + arrow + '</a>')
     return ('<span class="edition-pager" role="group" aria-label="' + html.escape(label, quote=True) + '">'
-            + neighbor(older, 'Earlier edition', 'prev', '←')
-            + neighbor(newer, 'Later edition', 'next', '→') + '</span>')
+            + neighbor(older, 'Earlier edition', 'prev', '◀')
+            + neighbor(newer, 'Later edition', 'next', '▶') + '</span>')
 
 
 
