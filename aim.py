@@ -1905,7 +1905,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<section class="hero" aria-label="Edition overview">',
         ('<p class="eyebrow">Retrospective research digest</p>' if retrospective
          else '<p class="eyebrow">Archived edition</p>' if archive else ''),
-        '<p class="dek">Updates on artificial intelligence for mathematical research, '
+        '<p class="dek">Automatic updates on artificial intelligence for mathematical research, '
         'proof discovery and formal verification, with links to papers, code and tools.</p>',
         '</section><main id="main">',
         '<section aria-labelledby="updates-heading"><div class="section-header">',
