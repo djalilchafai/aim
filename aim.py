@@ -1967,7 +1967,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
     parts += ['<li>' + e(line) + '</li>' for line in digest["coverage"]]
     parts += ['</ul><p class="coverage-window">Requested coverage window: '
               + e(start.isoformat()) + ' — ' + e(window_end.isoformat()) + '.</p>',
-              '<p>Public web research; coverage is not exhaustive. A source link is not a certification of a claim.</p>',
+              '<p>Public web research; coverage is not exhaustive.</p>',
               '</div></details>']
     parts += ['</div>',
               '</main><footer class="footer">',
