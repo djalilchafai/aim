@@ -1837,7 +1837,7 @@ def browse_page(records, names, demo=False):
                 parts.append('</ul>')
             parts.append('</div></details>')
         parts.append('</div></div></section>')
-    parts += ['</main><footer class="footer"><p><strong>Automated digest, not independently reviewed.</strong><br>'
+    parts += ['</main><footer class="footer"><p><strong>Automated digest, not reviewed.</strong><br>'
               'The watch records public posting dates only and does not assess correctness or priority of results.</p>',
               '<p>Only public edition content is indexed here. Search does not query X or any external service.</p>',
               '<p><a href="index.html">Return to the latest edition</a></p></footer></div>',
@@ -1973,9 +1973,9 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               '</main><footer class="footer">',
               '<p title="Automated checks cover data structure and HTML escaping only; '
               'facts, links and scientific assessments still require verification.">'
-              '<strong>Automated digest, not independently reviewed. Information is not certified.</strong> '
-              'Generated on ' + e(stamp) + ' (Europe/Paris time).<br>'
-              'The watch records public posting dates only and does not assess correctness or priority of results.</p>',
+              '<strong>Automated digest, not reviewed. Information is not certified.</strong><br>'
+              'The watch records public posting dates only and does not assess correctness or priority of results.<br>'
+              'Generated on ' + e(stamp) + ' (Europe/Paris time).</p>',
               '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
 
