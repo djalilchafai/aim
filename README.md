@@ -4,6 +4,9 @@ AIM publishes an English-language daily digest of research news on AI for
 mathematics. A standalone Python script collects sources, asks the Codex CLI to
 research and synthesize them, and publishes static HTML pages with an archive.
 
+AIM, AMW and TCW, three sister watch sites, are presented in
+[this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
+
 ![AIM layout preview built with --demo, with fictional content](docs/screenshot.png)
 
 AIM requires Python 3.11 or later on Linux, the Codex CLI and
