@@ -1972,7 +1972,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               '</main><footer class="footer">',
               '<p title="Automated checks cover data structure and HTML escaping only; '
               'facts, links and scientific assessments still require verification.">'
-              '<strong>Automated digest, not independently reviewed; proofs are not certified.</strong> '
+              '<strong>Automated digest, not independently reviewed. Information is not certified.</strong> '
               'Generated on ' + e(stamp) + ' (Europe/Paris time).</p>',
               '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
