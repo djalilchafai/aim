@@ -1435,8 +1435,8 @@ section[id],details{scroll-margin-top:6rem}
 .is-disabled{color:var(--muted);opacity:.4}
 .masthead-inner{flex-wrap:wrap;gap:12px;padding-top:12px;padding-bottom:12px}
 .nav{flex:1;min-width:0;justify-content:flex-end;flex-wrap:nowrap;gap:16px}
-.nav>a,.edition-pager,.edition-date{flex-shrink:0}
-.edition-date{color:var(--muted);white-space:nowrap}
+.nav>a,.edition-pager{flex-shrink:0}
+.edition-date{font-size:13px;color:var(--muted);white-space:nowrap}
 .daily-search,.navbar-search{margin:0;display:grid;gap:3px;flex:1 1 230px;min-width:0;max-width:320px}
 .daily-search label,.navbar-search label{font-size:11px;font-weight:650}
 .navbar-search input{width:100%;font-size:13px}
@@ -1837,7 +1837,7 @@ def browse_page(records, names, demo=False):
                 parts.append('</ul>')
             parts.append('</div></details>')
         parts.append('</div></div></section>')
-    parts += ['</main><footer class="footer"><p><strong>Automated digest, not independently reviewed.</strong> '
+    parts += ['</main><footer class="footer"><p><strong>Automated digest, not independently reviewed.</strong><br>'
               'The watch records public posting dates only and does not assess correctness or priority of results.</p>',
               '<p>Only public edition content is indexed here. Search does not query X or any external service.</p>',
               '<p><a href="index.html">Return to the latest edition</a></p></footer></div>',
@@ -1877,6 +1877,8 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<a class="skip-link" href="#main">Skip to research updates</a>',
         '<header class="masthead"><div class="shell masthead-inner">',
         '<div class="masthead-brand"><a class="brand" href="' + home + '">AI &amp; Maths watch</a>',
+        '<time class="edition-date" datetime="'
+        + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time>',
         '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
         '<nav class="nav" aria-label="Edition navigation">',
     ]
@@ -1891,9 +1893,6 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
          + '<input type="search" id="daily-search" aria-label="Find in this edition" placeholder="Topic, researcher or source…">'
          + '</div>') if count else '',
     ]
-    shown = edition_date if retrospective else generated
-    parts.append('<time class="edition-date" datetime="' + shown.strftime('%Y-%m-%d') + '">'
-                 + e(date_label) + '</time>')
     if not demo and archive_names:
         parts.append(edition_navigation(archive_names, current_archive, archive))
     parts.append('</nav></div></header><div class="shell">')
@@ -1975,7 +1974,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               '<p title="Automated checks cover data structure and HTML escaping only; '
               'facts, links and scientific assessments still require verification.">'
               '<strong>Automated digest, not independently reviewed. Information is not certified.</strong> '
-              'Generated on ' + e(stamp) + ' (Europe/Paris time). '
+              'Generated on ' + e(stamp) + ' (Europe/Paris time).<br>'
               'The watch records public posting dates only and does not assess correctness or priority of results.</p>',
               '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
