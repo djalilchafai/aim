@@ -1299,7 +1299,7 @@ button{font:inherit}
 .skip-link{position:absolute;top:.5rem;left:1rem;padding:.6rem 1rem;
  background:var(--surface);z-index:5;transform:translateY(-200%)}
 .skip-link:focus{transform:translateY(0)}
-.shell{max-width:1060px;margin:auto;padding:0 32px}
+.shell{max-width:1238px;margin:auto;padding:0 24px}
 .masthead{border-bottom:1px solid var(--rule);background:var(--paper)}
 .masthead-inner{min-height:74px;display:flex;align-items:center;justify-content:space-between;gap:24px}
 .brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;
@@ -1307,10 +1307,14 @@ button{font:inherit}
 .masthead-brand{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .github-link{font-size:13px;color:var(--muted);text-decoration:none}
 .github-link:hover{color:var(--accent);text-decoration:underline}
-.watch-sites{font-size:13px;color:var(--muted);white-space:nowrap}
-.watch-sites a{color:var(--muted);text-decoration:none}
-.watch-sites a:hover{color:var(--accent);text-decoration:underline}
-.watch-sites strong{font-weight:650;color:var(--ink)}
+/* Sister sites: same width, height and font in AIM, AMW and TCW, so that each
+   label stays under the mouse from one site to the next. */
+html{scrollbar-gutter:stable}
+.watch-sites{display:flex;align-items:center;gap:2px;margin:14px 0 0 16px;align-self:flex-start;padding-left:12px;
+ border-left:1px solid var(--line);font:500 14px/20px system-ui,sans-serif;letter-spacing:0;white-space:nowrap}
+.watch-sites>*{padding:4px 8px;border-radius:5px;color:var(--muted);text-decoration:none}
+.watch-sites a:hover{background:var(--tint-hover);color:var(--accent)}
+.watch-sites [aria-current]{background:var(--tint);color:var(--ink)}
 .nav{display:flex;align-items:center;gap:24px;flex-wrap:wrap;font-size:13px}
 .nav a{color:var(--muted);text-decoration:none;padding:8px 0}
 .nav a:hover{color:var(--accent);text-decoration:underline}
@@ -1402,7 +1406,7 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
  border-radius:6px;margin:25px 0 0;font-size:13px}
 @media(max-width:640px){
  .shell{padding:0 20px}.masthead-inner{min-height:66px;gap:12px}
- .brand{font-size:10px;letter-spacing:.09em;gap:8px}.github-link,.watch-sites{font-size:11px}
+ .brand{font-size:10px;letter-spacing:.09em;gap:8px}.github-link{font-size:11px}
  .nav{gap:14px;font-size:11px}.hero{padding:31px 0 24px}.dek{font-size:14px}
  .edition-meta{margin-top:18px;gap:8px 15px}
  .section-header{gap:10px}.section-header h2{font-size:12px}
@@ -1481,7 +1485,7 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline
 .archive-titles{list-style:none;padding:0;margin:13px 0 0;display:grid;gap:12px}
 .archive-titles a{text-decoration:none;display:block}.archive-titles span{display:block;font-size:11px;color:var(--muted);margin-top:3px}
 .edition-open{font-size:12px;font-weight:650}
-@media(max-width:720px){.nav{flex-basis:100%;flex-wrap:wrap}.daily-search,.navbar-search{max-width:none}
+@media(max-width:720px){.nav{flex-basis:100%;flex-wrap:wrap;order:2}.watch-sites{order:1;margin-left:auto}.daily-search,.navbar-search{max-width:none}
  .archive-toolbar{grid-template-columns:1fr 1fr}
  .archive-toolbar button{grid-column:1/-1}
  .month-layout{grid-template-columns:1fr}.calendar-card{max-width:340px}
@@ -1495,7 +1499,8 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline
 
 PAGE_CSS += r"""
 /* Compact layout: denser header, entries and footer (as in TCW). */
-.masthead-inner{min-height:0;padding-top:8px;padding-bottom:8px}
+.masthead-inner{min-height:56px;padding-top:0;padding-bottom:0}
+@media(max-width:720px){.masthead-inner{padding-top:0;padding-bottom:8px}}
 input,select{min-height:36px;padding:6px 11px}
 .nav .edition-pager a,.edition-pager span{height:30px}
 .hero{padding:16px 0 8px}
@@ -1696,16 +1701,19 @@ WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Wa
                ("tcw", "TCW", "Tau Ceti Watch"))
 
 
+GITHUB_LINK = '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a>'
+
+
 def watch_sites(output_dir, current, prefix):
     """Links to the sister sites found next to output_dir; prefix leads from a page to its parent."""
     found = {name for name, _, _ in WATCH_SITES
              if name != current and (output_dir.parent / name / "index.html").is_file()}
     if not found:
         return ""
-    links = [('<strong title="' if name == current else '<a href="' + prefix + name + '/" title="')
-             + html.escape(title, quote=True) + '">' + label + ('</strong>' if name == current else '</a>')
+    links = [('<span aria-current="page" title="' if name == current else '<a href="' + prefix + name + '/" title="')
+             + html.escape(title, quote=True) + '">' + label + ('</span>' if name == current else '</a>')
              for name, label, title in WATCH_SITES if name == current or name in found]
-    return '<span class="watch-sites">' + ' · '.join(links) + '</span>'
+    return '<div class="watch-sites">' + ''.join(links) + '</div>'
 
 
 def edition_navigation(names, current, archive=False, label='Browse editions'):
@@ -1787,13 +1795,12 @@ def browse_page(records, names, demo=False, sites=''):
              '<title>Browse archive — AI &amp; Maths</title><style>' + PAGE_CSS + '</style></head><body>',
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
-             '<div class="masthead-brand"><a class="brand" href="index.html">AI &amp; Maths watch</a>',
-             sites + '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
+             '<div class="masthead-brand"><a class="brand" href="index.html">AI &amp; Maths watch</a></div>',
              '<nav class="nav" aria-label="Main navigation"><a href="index.html">Latest edition</a>',
              '<a href="browse.html" aria-current="page">Browse archive</a>',
              '<div class="navbar-search" data-archive-search hidden><label for="archive-search">Search all editions</label>',
              '<input id="archive-search" type="search" placeholder="Topic, researcher, source or keyword…" autocomplete="off">',
-             '</div></nav></div></header>',
+             '</div>' + GITHUB_LINK + '</nav>' + sites + '</div></header>',
              '<div class="shell"><section class="hero"><p class="eyebrow">Research library</p>',
              '<h1>Browse the watch</h1><p class="dek">Find an edition, a researcher or a research topic.</p>',
              '<div class="edition-meta"><span>' + str(len(names)) + ' saved editions · ' + str(total)
@@ -1899,8 +1906,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<header class="masthead"><div class="shell masthead-inner">',
         '<div class="masthead-brand"><a class="brand" href="' + home + '">AI &amp; Maths watch</a>',
         '<time class="edition-date" datetime="'
-        + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time>',
-        sites + '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
+        + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time></div>',
         '<nav class="nav" aria-label="Edition navigation">',
     ]
     if archive:
@@ -1916,7 +1922,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
     ]
     if not demo and archive_names:
         parts.append(edition_navigation(archive_names, current_archive, archive))
-    parts.append('</nav></div></header><div class="shell">')
+    parts.append(GITHUB_LINK + '</nav>' + sites + '</div></header><div class="shell">')
     if demo:
         parts.append('<aside class="demo-banner"><strong>FICTIONAL DEMO.</strong> '
                      'No research was performed. All entries below are layout examples, not news.</aside>')

@@ -277,7 +277,7 @@ class RunTests(Installation):
     def test_sister_sites_are_linked_only_when_found_next_to_the_output(self):
         self.save_edition('20261215T070000Z')
         self.assertEqual(aim.main(self.common + ['--render-only']), 0)
-        self.assertNotIn('<span class="watch-sites"', (self.public / 'index.html').read_text())
+        self.assertNotIn('<div class="watch-sites"', (self.public / 'index.html').read_text())
         (self.base / 'amw').mkdir()
         (self.base / 'amw/index.html').write_text('')
         self.assertEqual(aim.main(self.common + ['--render-only']), 0)
@@ -285,7 +285,7 @@ class RunTests(Installation):
                              ('archives/20261215T070000Z-0123abcd.html', '../../')):
             text = (self.public / path).read_text()
             self.assertIn('<a href="' + prefix + 'amw/" title="arXiv Math Watch">AMW</a>', text)
-            self.assertIn('<strong title="AI &amp; Maths Watch">AIM</strong>', text)
+            self.assertIn('<span aria-current="page" title="AI &amp; Maths Watch">AIM</span>', text)
             self.assertNotIn('tcw/', text)
 
     def test_history_keeps_only_the_items_of_the_day(self):
