@@ -1339,11 +1339,9 @@ details{scroll-margin-top:1.5rem}
 summary{cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::marker{content:""}
-.notice-summary{display:grid;grid-template-columns:32px minmax(0,1fr) 28px;
+.notice-summary{display:grid;grid-template-columns:minmax(0,1fr) 28px;
  gap:17px;align-items:start;padding:23px 25px}
 .notice-summary:focus-visible{outline-offset:-5px}
-.notice-number{font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;
- color:var(--accent);padding-top:3px}
 .notice-title{display:block;font:normal 23px/1.32 var(--serif);letter-spacing:-.018em;
  overflow-wrap:anywhere}
 .notice-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 13px;
@@ -1351,11 +1349,13 @@ summary::marker{content:""}
 .notice-author{font-weight:650;color:var(--muted)}
 .source-count{white-space:nowrap}
 .toggle-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;
- border:1px solid var(--line);color:var(--accent);margin-top:2px;font:22px/1 var(--sans)}
-.toggle-icon::before{content:"+"}
-details[open]>summary .toggle-icon::before{content:"−"}
+ color:var(--muted);margin-top:2px;transition:background-color .15s ease,color .15s ease}
+.toggle-icon::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;
+ transform:translateY(-2px) rotate(45deg);transition:transform .2s ease}
+details[open]>summary .toggle-icon::before{transform:translateY(2px) rotate(-135deg)}
+summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
 .notice[open]>.notice-summary{padding-bottom:20px}
-.notice-body{margin:0 25px 0 74px;padding:22px 0 25px;border-top:1px solid var(--line);
+.notice-body{margin:0 25px;padding:22px 0 25px;border-top:1px solid var(--line);
  font-size:15px;line-height:1.8;overflow-wrap:anywhere}
 .notice-body p{margin:0;white-space:pre-line}
 .story-abstract{font-size:16px;color:var(--ink)}
@@ -1402,20 +1402,20 @@ details[open]>summary .toggle-icon::before{content:"−"}
  .nav{gap:14px;font-size:11px}.hero{padding:31px 0 24px}.dek{font-size:14px}
  .edition-meta{margin-top:18px;gap:8px 15px}
  .section-header{gap:10px}.section-header h2{font-size:12px}
- .notice-summary{grid-template-columns:22px minmax(0,1fr) 24px;gap:9px;padding:19px 15px}
- .notice-title{font-size:20px}.notice-number{font-size:11px}.notice-meta{font-size:10px;gap:3px 10px}
+ .notice-summary{grid-template-columns:minmax(0,1fr) 24px;gap:9px;padding:19px 15px}
+ .notice-title{font-size:20px}.notice-meta{font-size:10px;gap:3px 10px}
  .toggle-icon{width:24px;height:24px;font-size:19px}.notice-body{margin:0 16px;padding:18px 0 21px}
  .story-abstract{font-size:15px}.notice-body{font-size:14px}.evidence{padding:14px 15px}
  .sources-list a{padding:9px 11px}
  .footer{padding-bottom:25px}.status{font-size:10px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.notice{transition:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.notice,.toggle-icon,.toggle-icon::before{transition:none}}
 @media print{
  body{background:white;color:black;font-size:11pt}.shell{max-width:none;padding:0}
  .masthead,.nav,.controls,.toggle-icon,.item-tools,.skip-link,.demo-banner{display:none!important}
  .hero{padding:0 0 16px}h1{font-size:30pt}
  .notice{box-shadow:none!important;margin-bottom:12px;break-inside:avoid}
- .notice-summary{grid-template-columns:25px minmax(0,1fr);padding:15px}
- .notice-body{margin-left:40px;margin-right:15px;font-size:10pt}
+ .notice-summary{grid-template-columns:minmax(0,1fr);padding:15px}
+ .notice-body{margin-left:15px;margin-right:15px;font-size:10pt}
  details>*:not(summary){display:block!important}
  details::details-content{content-visibility:visible!important;display:block!important}
  .utility-body{color:black}.footer{padding:15px 0 0}}
@@ -1500,13 +1500,12 @@ h1{font-size:clamp(1.6rem,3vw,2.1rem);margin:0 0 6px}
 .controls button{min-height:26px;padding:3px 9px}
 .stories{gap:7px}
 .notice{border-radius:6px}
-.notice-summary{grid-template-columns:26px minmax(0,1fr) 24px;gap:12px;padding:11px 17px}
+.notice-summary{grid-template-columns:minmax(0,1fr) 24px;gap:12px;padding:11px 17px}
 .notice[open]>.notice-summary{padding-bottom:11px}
-.notice-number{font-size:12px;padding-top:3px}
 .notice-title{font-size:19.5px;line-height:1.3}
 .notice-meta{margin-top:4px;gap:2px 12px;font-size:12px}
 .toggle-icon{width:24px;height:24px;font-size:19px;margin-top:1px}
-.notice-body{margin:0 17px 0 55px;padding:15px 0 17px;font-size:15px;line-height:1.7}
+.notice-body{margin:0 17px;padding:15px 0 17px;font-size:15px;line-height:1.7}
 .story-abstract{font-size:16px}
 .relevance{margin-top:14px}
 .evidence{margin:14px 0;padding:10px 14px}
@@ -1932,8 +1931,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         n_sources = len(item["sources"])
         parts += [
             '<details class="notice" id="' + anchor + '">',
-            '<summary class="notice-summary"><span class="notice-number" aria-hidden="true">'
-            + '%02d' % number + '</span><span class="notice-heading">',
+            '<summary class="notice-summary"><span class="notice-heading">',
             '<span class="notice-title">' + e(item["title"]) + '</span>',
             '<span class="notice-meta"><span class="notice-author">' + e(item["author"]) + '</span>',
             '<span>Published: ' + publication + '</span><span class="source-count">'
