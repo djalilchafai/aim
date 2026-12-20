@@ -1333,7 +1333,6 @@ h1{font:normal clamp(2.5rem,5vw,3.9rem)/1.1 var(--serif);letter-spacing:-.04em;m
  flex-wrap:wrap;margin:0 0 14px}
 .section-header h2{margin:0;font-size:13px;font-weight:700;letter-spacing:.025em}
 .section-header .edition-meta{margin:0;flex:1}
-.section-count{color:var(--muted);font-weight:400;margin-left:8px}
 .controls{display:flex;gap:8px}
 .controls button{border:1px solid var(--line);background:var(--surface);color:var(--muted);
  border-radius:5px;padding:7px 11px;min-height:36px;font-size:11px;cursor:pointer}
@@ -1579,7 +1578,8 @@ h1{font-size:clamp(1.6rem,3vw,2.1rem);margin:0 0 6px}
  .notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
 /* Same font sizes as AMW and TCW: site name, line under each title, text, small buttons. */
 @media screen{.brand{font-size:16px;font-weight:700;letter-spacing:0;text-transform:none}
- .notice-meta{font-size:13px}.notice-body,.story-abstract{font-size:15px}.controls button{font-size:12px}}
+ .notice-meta{font-size:13px}.notice-body,.story-abstract{font-size:15px}.controls button{font-size:12px}
+ .section-header h2{font-size:13px;font-weight:400;letter-spacing:0;color:var(--muted)}}
 @media screen and (max-width:480px){.shell{padding:0 12px}.brand{font-size:14px}}
 """
 
@@ -2009,10 +2009,10 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         'proof discovery and formal verification, with links to papers, code and tools.</p>',
         '</section><main id="main">',
         '<section aria-labelledby="updates-heading"><div class="section-header">',
-        '<h2 id="updates-heading">Research updates'
-        + ('' if count else '<span class="section-count">No entries in this edition</span>') + '</h2>',
-        '<div class="edition-meta"><span>' + str(count) + (' entry' if count == 1 else ' entries')
-        + ' · ' + str(source_count) + (' linked source' if source_count == 1 else ' linked sources') + '</span>',
+        '<h2 id="updates-heading">' + (str(count) + (' entry' if count == 1 else ' entries') + ' · '
+        + str(source_count) + (' linked source' if source_count == 1 else ' linked sources')
+        if count else 'No entries in this edition') + '</h2>',
+        '<div class="edition-meta">',
         '<span class="status status-' + e(digest["status"], quote=True) + '">' + e(status_label) + '</span>',
         '</div>',
         '<div class="controls" data-panel-controls hidden>',
