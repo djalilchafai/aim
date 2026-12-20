@@ -35,16 +35,18 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
-def favicon_link():
-    """Embed favicon.png in each page so archives need no extra file."""
+def favicon():
+    """favicon.png embedded in each page, so that archives need no extra file."""
     path = Path(__file__).with_name("favicon.png")
     if not path.is_file():
         return ""
-    data = base64.b64encode(path.read_bytes()).decode("ascii")
-    return f'<link rel="icon" type="image/png" href="data:image/png;base64,{data}">'
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-FAVICON_LINK = favicon_link()
+FAVICON = favicon()
+FAVICON_LINK = f'<link rel="icon" type="image/png" href="{FAVICON}">' if FAVICON else ""
+# The same picture before the name of the site, as in AIM, AMW and TCW.
+BRAND_ICON = f'<img class="brand-icon" src="{FAVICON}" alt="" width="24" height="24">' if FAVICON else ""
 PARIS = ZoneInfo("Europe/Paris")
 # Defaults; settings.json in the private directory overrides them, the command line overrides both.
 RUNTIME_OPTIONS = {"codex_bin": "codex", "model": "", "extra_path": [],
@@ -1501,6 +1503,7 @@ PAGE_CSS += r"""
 /* Header, as in AMW and TCW: name and date; search, all editions, previous and next;
    the sister sites. The tools and the sister sites have the same size and place on
    the three sites, so that the mouse need not move from one site to the next. */
+.brand{gap:8px}.brand-icon{width:24px;height:24px;border-radius:5px;flex:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .nav{align-self:flex-start}
 .site-tools{display:flex;align-items:center;gap:12px;margin:12px 0 0 auto}
@@ -1833,7 +1836,7 @@ def browse_page(records, names, demo=False, sites=''):
              '<title>Browse archive — AI &amp; Maths</title><style>' + PAGE_CSS + '</style></head><body>',
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
-             '<div class="masthead-brand"><a class="brand" href="index.html">AI &amp; Maths watch</a></div>',
+             '<div class="masthead-brand"><a class="brand" href="index.html">' + BRAND_ICON + 'AI &amp; Maths watch</a></div>',
              '<nav class="nav" aria-label="Main navigation"><div class="site-tools">',
              '<div class="navbar-search site-search" data-archive-search hidden><label class="sr-only" for="archive-search">Search all editions</label>',
              '<input id="archive-search" type="search" placeholder="Topic, researcher or keyword…" autocomplete="off">',
@@ -1943,7 +1946,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         "<style>" + PAGE_CSS + "</style></head><body>",
         '<a class="skip-link" href="#main">Skip to research updates</a>',
         '<header class="masthead"><div class="shell masthead-inner">',
-        '<div class="masthead-brand"><a class="brand" href="' + home + '">AI &amp; Maths watch</a>',
+        '<div class="masthead-brand"><a class="brand" href="' + home + '">' + BRAND_ICON + 'AI &amp; Maths watch</a>',
         '<time class="edition-date" datetime="'
         + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time></div>',
         '<nav class="nav" aria-label="Edition navigation">',

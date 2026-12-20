@@ -111,7 +111,7 @@ class ValidationTests(unittest.TestCase):
                      aim.page(answer, now, now, [name], archive=True, current_archive=name),
                      aim.browse_page({name: record}, [name])):
             self.assertNotIn('<script>alert', text)
-            self.assertNotIn('<img', text)
+            self.assertNotIn('<img', text.replace(aim.BRAND_ICON, ''))
             self.assertNotIn('onerror=alert(2)>"', text)
             self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', text)
             self.assertNotIn('http-equiv="refresh"', text)
