@@ -1307,6 +1307,10 @@ button{font:inherit}
 .masthead-brand{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .github-link{font-size:13px;color:var(--muted);text-decoration:none}
 .github-link:hover{color:var(--accent);text-decoration:underline}
+.watch-sites{font-size:13px;color:var(--muted);white-space:nowrap}
+.watch-sites a{color:var(--muted);text-decoration:none}
+.watch-sites a:hover{color:var(--accent);text-decoration:underline}
+.watch-sites strong{font-weight:650;color:var(--ink)}
 .nav{display:flex;align-items:center;gap:24px;flex-wrap:wrap;font-size:13px}
 .nav a{color:var(--muted);text-decoration:none;padding:8px 0}
 .nav a:hover{color:var(--accent);text-decoration:underline}
@@ -1398,7 +1402,7 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
  border-radius:6px;margin:25px 0 0;font-size:13px}
 @media(max-width:640px){
  .shell{padding:0 20px}.masthead-inner{min-height:66px;gap:12px}
- .brand{font-size:10px;letter-spacing:.09em;gap:8px}.github-link{font-size:11px}
+ .brand{font-size:10px;letter-spacing:.09em;gap:8px}.github-link,.watch-sites{font-size:11px}
  .nav{gap:14px;font-size:11px}.hero{padding:31px 0 24px}.dek{font-size:14px}
  .edition-meta{margin-top:18px;gap:8px 15px}
  .section-header{gap:10px}.section-header h2{font-size:12px}
@@ -1686,6 +1690,24 @@ def item_anchor(item, number):
     return "item-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
+# Sister watch sites, linked from the header when they are published next to
+# this one (same parent directory); nothing is shown when none is found.
+WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Watch"),
+               ("tcw", "TCW", "Tau Ceti Watch"))
+
+
+def watch_sites(output_dir, current, prefix):
+    """Links to the sister sites found next to output_dir; prefix leads from a page to its parent."""
+    found = {name for name, _, _ in WATCH_SITES
+             if name != current and (output_dir.parent / name / "index.html").is_file()}
+    if not found:
+        return ""
+    links = [('<strong title="' if name == current else '<a href="' + prefix + name + '/" title="')
+             + html.escape(title, quote=True) + '">' + label + ('</strong>' if name == current else '</a>')
+             for name, label, title in WATCH_SITES if name == current or name in found]
+    return '<span class="watch-sites">' + ' · '.join(links) + '</span>'
+
+
 def edition_navigation(names, current, archive=False, label='Browse editions'):
     """Adjacent saved editions, not invented calendar days. Ordinary HTML links."""
     names = public_archive_names(names)
@@ -1752,7 +1774,7 @@ def archive_calendar(year, month, names):
     return ''.join(parts)
 
 
-def browse_page(records, names, demo=False):
+def browse_page(records, names, demo=False, sites=''):
     """Static all-edition search/calendar; works from file:// without any fetch."""
     names = public_archive_names(names)
     e = html.escape
@@ -1766,7 +1788,7 @@ def browse_page(records, names, demo=False):
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
              '<div class="masthead-brand"><a class="brand" href="index.html">AI &amp; Maths watch</a>',
-             '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
+             sites + '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
              '<nav class="nav" aria-label="Main navigation"><a href="index.html">Latest edition</a>',
              '<a href="browse.html" aria-current="page">Browse archive</a>',
              '<div class="navbar-search" data-archive-search hidden><label for="archive-search">Search all editions</label>',
@@ -1845,7 +1867,7 @@ def browse_page(records, names, demo=False):
 
 
 def page(digest, generated, start, archive_names, archive=False, demo=False,
-         current_archive=None, window_end=None, retrospective=False, edition_date=None):
+         current_archive=None, window_end=None, retrospective=False, edition_date=None, sites=''):
     """Render trusted structure and escaped plain text; no external UI assets."""
     e = html.escape
     title = "AI and Mathematics Research Watch"
@@ -1878,7 +1900,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<div class="masthead-brand"><a class="brand" href="' + home + '">AI &amp; Maths watch</a>',
         '<time class="edition-date" datetime="'
         + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time>',
-        '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
+        sites + '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a></div>',
         '<nav class="nav" aria-label="Edition navigation">',
     ]
     if archive:
@@ -2029,7 +2051,7 @@ def validate_record(record):
         raise ValueError("A retrospective archive must be marked as such")
 
 
-def record_page(record, archive_names, archive):
+def record_page(record, archive_names, archive, sites=''):
     """The HTML page of a validated record: its archive page, or the index."""
     options = {}
     if record.get("retrospective"):
@@ -2037,7 +2059,7 @@ def record_page(record, archive_names, archive):
                    "edition_date": date.fromisoformat(record["edition_date"]), "retrospective": True}
     return page(record['digest'], datetime.fromisoformat(record['generated_at']).astimezone(PARIS),
                 datetime.fromisoformat(record['window_start']).astimezone(PARIS), archive_names,
-                archive=archive, current_archive=record['archive'], **options)
+                archive=archive, current_archive=record['archive'], sites=sites, **options)
 
 
 def saved_editions(root):
@@ -2084,10 +2106,11 @@ def render_saved(root, latest_override=None):
     archive_names = public_archive_names(list(records) +
                                          [p.name for p in (public / 'archives').glob('*.html')])
     old_only = set(archive_names) - set(records)
-    pages = {public / 'archives' / name: record_page(record, archive_names, True)
+    top, deep = watch_sites(public, 'aim', '../'), watch_sites(public, 'aim', '../../')
+    pages = {public / 'archives' / name: record_page(record, archive_names, True, deep)
              for name, record in records.items()}
-    pages[public / 'browse.html'] = browse_page(records, archive_names)
-    pages[public / 'index.html'] = record_page(latest, archive_names, False)
+    pages[public / 'browse.html'] = browse_page(records, archive_names, sites=top)
+    pages[public / 'index.html'] = record_page(latest, archive_names, False, top)
     # All saved data is valid, and every page was rendered successfully.
     written = sum(atomic_write(path, content, mode=0o644) for path, content in pages.items())
     if old_only:

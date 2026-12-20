@@ -140,6 +140,11 @@ A saved edition is required:
 python3 aim.py --render-only --private-dir /path/to/private-data
 ```
 
+When the sister watch sites [AMW](https://github.com/djalilchafai/amw) or
+[TCW](https://github.com/djalilchafai/tcw) are published next to the output directory
+(`../amw/index.html`, `../tcw/index.html`), the header links to them; otherwise
+nothing is shown. The links follow at the next rendering.
+
 Ordinary runs skip research when today's edition already exists, including an
 edition with partial coverage. Use `--force` to recreate today's page with fresh
 research over the original coverage window. Earlier entries from today remain
