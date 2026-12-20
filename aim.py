@@ -1515,6 +1515,13 @@ PAGE_CSS += r"""
 @media(max-width:820px){.masthead-inner{flex-wrap:wrap;padding-bottom:8px}
  .nav{flex-basis:100%;order:2;flex-wrap:nowrap}.watch-sites{order:1;margin-left:auto}
  .site-tools{flex:1;margin:0;justify-content:flex-end}.site-search{flex:1}.site-search input{width:100%}}
+/* On phones: the name and the sister sites, then the date, search and arrows. */
+@media(max-width:480px){.masthead-brand{display:contents}
+ .masthead-inner::after{content:"";order:2;flex-basis:100%;height:0}.edition-date{order:3}
+ .watch-sites{border-left:0;padding-left:0}.watch-sites>*{padding:4px 6px}
+ .nav{order:4;flex:1 1 0;flex-basis:0;min-width:0}.site-search input{min-width:0}}
+/* Entries: lines of at most about 75 characters, however wide the page. */
+.notice-body p,.notice-body dl,.relevance,.evidence{max-width:75ch}
 """
 
 PAGE_CSS += r"""
