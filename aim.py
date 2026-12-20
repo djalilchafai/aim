@@ -1722,6 +1722,13 @@ WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Wa
 
 
 GITHUB_LINK = '<a href="https://github.com/djalilchafai/aim">Source code on GitHub</a>'
+# The footer, as in AMW and TCW: what the site is; its source code and generation time.
+ABOUT = ('<strong>Automated digest, not reviewed, and may contain errors:</strong> it tries to record '
+         'public posting dates and does not assess correctness or priority of results.')
+
+
+def generation_line(generated):
+    return GITHUB_LINK + ' · Generated on ' + english_date(generated) + generated.strftime(' · %H:%M %Z')
 
 
 def watch_sites(output_dir, current, prefix):
@@ -1737,8 +1744,9 @@ def watch_sites(output_dir, current, prefix):
 
 
 def edition_navigation(names, current, archive=False, up=None, label='Browse editions'):
-    """Adjacent saved editions, not invented calendar days, then all editions (up;
-    None on the calendar itself, which shows only it). Ordinary HTML links."""
+    """All editions (up; None on the calendar itself, with greyed arrows that keep every
+    button in place), then adjacent saved editions, not invented calendar days.
+    Ordinary HTML links."""
     names = public_archive_names(names)
     href_prefix = '' if archive else 'archives/'
     index = names.index(current) if current in names else -1
@@ -1753,13 +1761,11 @@ def edition_navigation(names, current, archive=False, up=None, label='Browse edi
         return ('<a class="pager-link" rel="' + rel + '" href="' + href_prefix + name
                 + '" aria-label="' + html.escape(description, quote=True)
                 + '" title="' + html.escape(description, quote=True) + '">' + arrow + '</a>')
-    if up is None:
-        return ('<span class="edition-pager" role="group" aria-label="' + html.escape(label, quote=True) + '">'
-                '<span aria-current="page" title="All editions">▲</span></span>')
+    top = ('<span aria-current="page" title="All editions">▲</span>' if up is None
+           else '<a href="' + up + '" aria-label="All editions" title="All editions">▲</a>')
     return ('<span class="edition-pager" role="group" aria-label="' + html.escape(label, quote=True) + '">'
-            + neighbor(older, 'Earlier edition', 'prev', '◀')
-            + neighbor(newer, 'Later edition', 'next', '▶')
-            + '<a href="' + up + '" aria-label="All editions" title="All editions">▲</a></span>')
+            + top + neighbor(older, 'Earlier edition', 'prev', '◀')
+            + neighbor(newer, 'Later edition', 'next', '▶') + '</span>')
 
 
 
@@ -1890,9 +1896,10 @@ def browse_page(records, names, demo=False, sites=''):
                 parts.append('</ul>')
             parts.append('</div></details>')
         parts.append('</div></div></section>')
-    parts += ['</main><footer class="footer"><p><strong>Automated digest, not reviewed, and may contain errors:</strong> it tries to record public posting dates and does not assess correctness or priority of results.</p>',
-              '<p>Only public edition content is indexed here. Search does not query X or any external service.</p>',
-              '<p><a href="index.html">Return to the latest edition</a> · ' + GITHUB_LINK + '</p></footer></div>',
+    latest = max(records.values(), key=lambda record: record['generated_at'], default=None)
+    parts += ['</main><footer class="footer"><p>' + ABOUT + '<br>'
+              + (generation_line(datetime.fromisoformat(latest['generated_at']).astimezone(PARIS))
+                 if latest else GITHUB_LINK) + '</p></footer></div>',
               '<script>' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
 
@@ -2021,8 +2028,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               '</main><footer class="footer">',
               '<p title="Automated checks cover data structure and HTML escaping only; '
               'facts, links and scientific assessments still require verification.">'
-              '<strong>Automated digest, not reviewed, and may contain errors:</strong> it tries to record public posting dates and does not assess correctness or priority of results.<br>'
-              'Generated on ' + e(stamp) + ' (Europe/Paris time) · ' + GITHUB_LINK + '</p>',
+              + ABOUT + '<br>' + generation_line(generated) + '</p>',
               '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
 
