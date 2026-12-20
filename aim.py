@@ -1305,8 +1305,6 @@ button{font:inherit}
 .brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;
  font-size:12px;font-weight:750;letter-spacing:.14em;text-transform:uppercase}
 .masthead-brand{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
-.github-link{font-size:13px;color:var(--muted);text-decoration:none}
-.github-link:hover{color:var(--accent);text-decoration:underline}
 /* Sister sites: same width, height and font in AIM, AMW and TCW, so that each
    label stays under the mouse from one site to the next. */
 html{scrollbar-gutter:stable}
@@ -1406,7 +1404,7 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
  border-radius:6px;margin:25px 0 0;font-size:13px}
 @media(max-width:640px){
  .shell{padding:0 20px}.masthead-inner{min-height:66px;gap:12px}
- .brand{font-size:10px;letter-spacing:.09em;gap:8px}.github-link{font-size:11px}
+ .brand{font-size:10px;letter-spacing:.09em;gap:8px}
  .nav{gap:14px;font-size:11px}.hero{padding:31px 0 24px}.dek{font-size:14px}
  .edition-meta{margin-top:18px;gap:8px 15px}
  .section-header{gap:10px}.section-header h2{font-size:12px}
@@ -1701,7 +1699,7 @@ WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Wa
                ("tcw", "TCW", "Tau Ceti Watch"))
 
 
-GITHUB_LINK = '<a class="github-link" href="https://github.com/djalilchafai/aim">GitHub</a>'
+GITHUB_LINK = '<a href="https://github.com/djalilchafai/aim">Source code on GitHub</a>'
 
 
 def watch_sites(output_dir, current, prefix):
@@ -1800,7 +1798,7 @@ def browse_page(records, names, demo=False, sites=''):
              '<a href="browse.html" aria-current="page">Browse archive</a>',
              '<div class="navbar-search" data-archive-search hidden><label for="archive-search">Search all editions</label>',
              '<input id="archive-search" type="search" placeholder="Topic, researcher, source or keyword…" autocomplete="off">',
-             '</div>' + GITHUB_LINK + '</nav>' + sites + '</div></header>',
+             '</div></nav>' + sites + '</div></header>',
              '<div class="shell"><section class="hero"><p class="eyebrow">Research library</p>',
              '<h1>Browse the watch</h1><p class="dek">Find an edition, a researcher or a research topic.</p>',
              '<div class="edition-meta"><span>' + str(len(names)) + ' saved editions · ' + str(total)
@@ -1868,7 +1866,7 @@ def browse_page(records, names, demo=False, sites=''):
         parts.append('</div></div></section>')
     parts += ['</main><footer class="footer"><p><strong>Automated digest, not reviewed, and may contain errors:</strong> it tries to record public posting dates and does not assess correctness or priority of results.</p>',
               '<p>Only public edition content is indexed here. Search does not query X or any external service.</p>',
-              '<p><a href="index.html">Return to the latest edition</a></p></footer></div>',
+              '<p><a href="index.html">Return to the latest edition</a> · ' + GITHUB_LINK + '</p></footer></div>',
               '<script>' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
 
@@ -1922,7 +1920,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
     ]
     if not demo and archive_names:
         parts.append(edition_navigation(archive_names, current_archive, archive))
-    parts.append(GITHUB_LINK + '</nav>' + sites + '</div></header><div class="shell">')
+    parts.append('</nav>' + sites + '</div></header><div class="shell">')
     if demo:
         parts.append('<aside class="demo-banner"><strong>FICTIONAL DEMO.</strong> '
                      'No research was performed. All entries below are layout examples, not news.</aside>')
@@ -2001,7 +1999,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               '<p title="Automated checks cover data structure and HTML escaping only; '
               'facts, links and scientific assessments still require verification.">'
               '<strong>Automated digest, not reviewed, and may contain errors:</strong> it tries to record public posting dates and does not assess correctness or priority of results.<br>'
-              'Generated on ' + e(stamp) + ' (Europe/Paris time).</p>',
+              'Generated on ' + e(stamp) + ' (Europe/Paris time) · ' + GITHUB_LINK + '</p>',
               '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
     return '\n'.join(parts)
 
