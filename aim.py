@@ -1498,6 +1498,26 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline
 """
 
 PAGE_CSS += r"""
+/* Header, as in AMW and TCW: name and date; search, all editions, previous and next;
+   the sister sites. The tools and the sister sites have the same size and place on
+   the three sites, so that the mouse need not move from one site to the next. */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.nav{align-self:flex-start}
+.site-tools{display:flex;align-items:center;gap:12px;margin:12px 0 0 auto}
+.daily-search,.navbar-search{display:block;flex:none;margin:0;max-width:none}
+.site-search input{box-sizing:border-box;width:clamp(120px,calc(100vw - 700px),260px);height:32px;min-height:0;
+ margin:0;padding:5px 10px;border:1px solid var(--field-line);border-radius:5px;background:var(--surface);
+ color:var(--ink);font:14px/20px system-ui,sans-serif}
+.edition-pager{display:flex;gap:6px}
+.nav .edition-pager a,.edition-pager span{box-sizing:border-box;width:38px;min-width:0;height:32px;
+ border-radius:5px;font:18px/1 system-ui,sans-serif}
+.edition-pager span[aria-current]{background:var(--tint-hover);color:var(--ink)}
+@media(max-width:820px){.masthead-inner{flex-wrap:wrap;padding-bottom:8px}
+ .nav{flex-basis:100%;order:2;flex-wrap:nowrap}.watch-sites{order:1;margin-left:auto}
+ .site-tools{flex:1;margin:0;justify-content:flex-end}.site-search{flex:1}.site-search input{width:100%}}
+"""
+
+PAGE_CSS += r"""
 /* Compact layout: denser header, entries and footer (as in TCW). */
 .masthead-inner{min-height:56px;padding-top:0;padding-bottom:0}
 @media(max-width:720px){.masthead-inner{padding-top:0;padding-bottom:8px}}
@@ -1716,8 +1736,9 @@ def watch_sites(output_dir, current, prefix):
     return '<div class="watch-sites">' + ''.join(links) + '</div>'
 
 
-def edition_navigation(names, current, archive=False, label='Browse editions'):
-    """Adjacent saved editions, not invented calendar days. Ordinary HTML links."""
+def edition_navigation(names, current, archive=False, up=None, label='Browse editions'):
+    """Adjacent saved editions, not invented calendar days, then all editions (up;
+    None on the calendar itself, which shows only it). Ordinary HTML links."""
     names = public_archive_names(names)
     href_prefix = '' if archive else 'archives/'
     index = names.index(current) if current in names else -1
@@ -1732,9 +1753,13 @@ def edition_navigation(names, current, archive=False, label='Browse editions'):
         return ('<a class="pager-link" rel="' + rel + '" href="' + href_prefix + name
                 + '" aria-label="' + html.escape(description, quote=True)
                 + '" title="' + html.escape(description, quote=True) + '">' + arrow + '</a>')
+    if up is None:
+        return ('<span class="edition-pager" role="group" aria-label="' + html.escape(label, quote=True) + '">'
+                '<span aria-current="page" title="All editions">▲</span></span>')
     return ('<span class="edition-pager" role="group" aria-label="' + html.escape(label, quote=True) + '">'
             + neighbor(older, 'Earlier edition', 'prev', '◀')
-            + neighbor(newer, 'Later edition', 'next', '▶') + '</span>')
+            + neighbor(newer, 'Later edition', 'next', '▶')
+            + '<a href="' + up + '" aria-label="All editions" title="All editions">▲</a></span>')
 
 
 
@@ -1796,11 +1821,10 @@ def browse_page(records, names, demo=False, sites=''):
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
              '<div class="masthead-brand"><a class="brand" href="index.html">AI &amp; Maths watch</a></div>',
-             '<nav class="nav" aria-label="Main navigation"><a href="index.html">Latest edition</a>',
-             '<a href="browse.html" aria-current="page">Browse archive</a>',
-             '<div class="navbar-search" data-archive-search hidden><label for="archive-search">Search all editions</label>',
-             '<input id="archive-search" type="search" placeholder="Topic, researcher, source or keyword…" autocomplete="off">',
-             '</div></nav>' + sites + '</div></header>',
+             '<nav class="nav" aria-label="Main navigation"><div class="site-tools">',
+             '<div class="navbar-search site-search" data-archive-search hidden><label class="sr-only" for="archive-search">Search all editions</label>',
+             '<input id="archive-search" type="search" placeholder="Topic, researcher or keyword…" autocomplete="off">',
+             '</div>' + edition_navigation([], None) + '</div></nav>' + sites + '</div></header>',
              '<div class="shell"><section class="hero"><p class="eyebrow">Research library</p>',
              '<h1>Browse the watch</h1><p class="dek">Find an edition, a researcher or a research topic.</p>',
              '<div class="edition-meta"><span>' + str(len(names)) + ' saved editions · ' + str(total)
@@ -1909,20 +1933,17 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time></div>',
         '<nav class="nav" aria-label="Edition navigation">',
     ]
-    if archive:
-        parts.append('<a href="../index.html">Latest edition</a>')
-    if not demo:
+    parts.append('<div class="site-tools">')
+    if count:
+        parts.append('<div class="daily-search site-search" data-daily-search hidden>'
+                     '<input type="search" id="daily-search" aria-label="Find in this edition" '
+                     'placeholder="Topic, researcher or keyword…"></div>')
+    if not demo and archive_names:
         month = ('#month-' + archive_time(current_archive).astimezone(PARIS).strftime('%Y-%m')
                  if current_archive in archive_names else '')
-        parts.append('<a href="' + ('../' if archive else '') + 'browse.html' + month + '">Calendar</a>')
-    parts += [
-        ('<div class="daily-search" data-daily-search hidden>'
-         + '<input type="search" id="daily-search" aria-label="Find in this edition" placeholder="Topic, researcher or source…">'
-         + '</div>') if count else '',
-    ]
-    if not demo and archive_names:
-        parts.append(edition_navigation(archive_names, current_archive, archive))
-    parts.append('</nav>' + sites + '</div></header><div class="shell">')
+        parts.append(edition_navigation(archive_names, current_archive, archive,
+                                        up=('../' if archive else '') + 'browse.html' + month))
+    parts.append('</div></nav>' + sites + '</div></header><div class="shell">')
     if demo:
         parts.append('<aside class="demo-banner"><strong>FICTIONAL DEMO.</strong> '
                      'No research was performed. All entries below are layout examples, not news.</aside>')
