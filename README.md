@@ -143,7 +143,9 @@ python3 aim.py --render-only --private-dir /path/to/private-data
 When the sister watch sites [AMW](https://github.com/djalilchafai/amw) or
 [TCW](https://github.com/djalilchafai/tcw) are published next to the output directory
 (`../amw/index.html`, `../tcw/index.html`), the header links to them; otherwise
-nothing is shown. The links follow at the next rendering.
+nothing is shown. The links follow at the next rendering. ▲ opens the archive
+browser (a calendar, and a search through every edition), ◀ and ▶ lead to the
+previous and next edition, and the search box filters the entries of the page.
 
 Formulas written between dollars in a digest (`$n$`, `$n^{1-\varepsilon}$`) are
 rendered by MathJax, loaded from jsDelivr only in pages that have one. A dollar
