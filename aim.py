@@ -1896,7 +1896,8 @@ def browse_page(records, names, demo=False, sites=''):
                 parts.append('</ul>')
             parts.append('</div></details>')
         parts.append('</div></div></section>')
-    latest = max(records.values(), key=lambda record: record['generated_at'], default=None)
+    latest = max(records.values(), key=lambda record: datetime.fromisoformat(record['generated_at']),
+                 default=None)
     parts += ['</main><footer class="footer"><p>' + ABOUT + '<br>'
               + (generation_line(datetime.fromisoformat(latest['generated_at']).astimezone(PARIS))
                  if latest else GITHUB_LINK) + '</p></footer></div>',
