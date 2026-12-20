@@ -144,6 +144,15 @@ when unknown. Explicitly label older material found late and uncertain dates. Pr
 items are supplied: avoid repetitions, but report genuine updates and corrections,
 explaining what changed.
 
+Date manuscripts by their first public version. Before calling a date unknown, check
+the deposit records: arXiv, Zenodo (including its version list), HexagonMath, HAL,
+OSF, journal pages, and repository tags or releases, not only commit pages. Name
+where the first date was found and report conflicting dates rather than choosing
+one. When several authors announce the same or overlapping results, search for
+earlier public versions by others and list them with their dates. Record public
+posting dates only: never rank priority, and state no time of day that no platform
+displays. Treat an author's own account of dates and precedence as a claim.
+
 Distinguish an announcement, an available proof, independent scrutiny, and claimed
 or actually checked formalization; none automatically certifies the others. Do not
 claim that a conjecture is solved on the strength of a tweet. Attribute claims and
