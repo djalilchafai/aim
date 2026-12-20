@@ -1283,14 +1283,14 @@ def clean_digest(digest, today):
 
 # Everything needed to display a digest is embedded in the HTML.  No CDN,
 # remote font, tracking code, or JavaScript framework is required.
-PAGE_CSS = """
+PAGE_CSS = r"""
 :root{color-scheme:light;--paper:#f7f5ef;--surface:#fffdf8;--ink:#202b29;
  --muted:#40564e;--line:#c8d1c9;--line-strong:#b3c2b9;--field-line:#798b81;
  --accent:#1a584a;--rule:#29554b;--tint:#e8eee8;--tint-hover:#dce8df;--panel:#f2f4ee;
  --serif:Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html{scroll-behavior:smooth;scroll-padding-top:1.5rem}
+html{scroll-behavior:smooth;scroll-padding-top:6rem;scrollbar-gutter:stable}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--sans);
  -webkit-font-smoothing:antialiased}
 a{color:var(--accent);text-underline-offset:.2em;overflow-wrap:anywhere}
@@ -1298,289 +1298,203 @@ a:hover{text-decoration-thickness:2px}
 a:focus-visible,button:focus-visible,summary:focus-visible{
  outline:3px solid var(--accent);outline-offset:4px;border-radius:4px}
 button{font:inherit}
+input,select{font:inherit;background:var(--surface);border:1px solid var(--field-line);border-radius:5px;
+ color:var(--ink);padding:6px 11px;min-height:36px;max-width:100%;min-width:0}
+input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip-link{position:absolute;top:.5rem;left:1rem;padding:.6rem 1rem;
- background:var(--surface);z-index:5;transform:translateY(-200%)}
+ background:var(--surface);z-index:20;transform:translateY(-200%)}
 .skip-link:focus{transform:translateY(0)}
 .shell{max-width:1238px;margin:auto;padding:0 24px}
-.masthead{border-bottom:1px solid var(--rule);background:var(--paper)}
-.masthead-inner{min-height:74px;display:flex;align-items:center;justify-content:space-between;gap:24px}
-.brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;
- font-size:12px;font-weight:750;letter-spacing:.14em;text-transform:uppercase}
+
+/* Header, as in AMW and TCW: icon, name and date; search, all editions, previous and
+   next; the sister sites. The tools and the sister sites have the same size and place
+   on the three sites (same width, heights and fonts in px), so that the mouse need not
+   move from one site to the next. */
+.masthead{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--rule);background:var(--paper)}
+.masthead-inner{min-height:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 .masthead-brand{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
-/* Sister sites: same width, height and font in AIM, AMW and TCW, so that each
-   label stays under the mouse from one site to the next. */
-html{scrollbar-gutter:stable}
+.brand{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:700}
+.brand-icon{width:24px;height:24px;border-radius:5px;flex:none}
+.edition-date{font-size:13px;color:var(--muted);white-space:nowrap}
+.nav{display:flex;flex:1;flex-wrap:nowrap;align-self:flex-start;align-items:center;justify-content:flex-end;
+ gap:16px;min-width:0;font-size:13px}
+.nav a{color:var(--muted);text-decoration:none;padding:8px 0}
+.nav a:hover{color:var(--accent);text-decoration:underline}
+.nav a[aria-current="page"]{color:var(--accent);font-weight:700}
+.nav>a{flex-shrink:0}
+.site-tools{display:flex;align-items:center;gap:12px;margin:12px 0 0 auto}
+.daily-search,.navbar-search{display:block;flex:none;gap:3px;margin:0;min-width:0;max-width:none}
+.daily-search label,.navbar-search label{font-size:11px;font-weight:650}
+.site-search input{box-sizing:border-box;width:clamp(120px,calc(100vw - 700px),260px);height:32px;min-height:0;
+ margin:0;padding:5px 10px;border:1px solid var(--field-line);border-radius:5px;background:var(--surface);
+ color:var(--ink);font:14px/20px system-ui,sans-serif}
+.edition-pager{display:flex;flex-shrink:0;align-items:center;gap:6px}
+.nav .edition-pager a,.edition-pager span{box-sizing:border-box;display:inline-grid;place-items:center;
+ width:38px;min-width:0;height:32px;padding:0;font:18px/1 system-ui,sans-serif;text-decoration:none;
+ border-radius:5px;border:1px solid var(--line-strong);background:var(--tint);color:var(--accent)}
+.nav .edition-pager a:hover{background:var(--tint-hover);text-decoration:none}
+.edition-pager .is-disabled{color:var(--muted);background:transparent;border-color:var(--line)}
+.edition-pager span[aria-current]{background:var(--tint-hover);color:var(--ink)}
 .watch-sites{display:flex;align-items:center;gap:2px;margin:14px 0 0 16px;align-self:flex-start;padding-left:12px;
  border-left:1px solid var(--line);font:500 14px/20px system-ui,sans-serif;letter-spacing:0;white-space:nowrap}
 .watch-sites>*{padding:4px 8px;border-radius:5px;color:var(--muted);text-decoration:none}
 .watch-sites a:hover{background:var(--tint-hover);color:var(--accent)}
 .watch-sites [aria-current]{background:var(--tint);color:var(--ink)}
-.nav{display:flex;align-items:center;gap:24px;flex-wrap:wrap;font-size:13px}
-.nav a{color:var(--muted);text-decoration:none;padding:8px 0}
-.nav a:hover{color:var(--accent);text-decoration:underline}
-.hero{padding:48px 0 30px}
-.eyebrow{margin:0 0 10px;color:var(--accent);font-size:11px;font-weight:750;
+
+/* Introduction and the line above the entries. */
+.hero{padding:16px 0 8px}
+.eyebrow{margin:0 0 4px;color:var(--accent);font-size:11px;font-weight:750;
  text-transform:uppercase;letter-spacing:.16em}
-h1{font:normal clamp(2.5rem,5vw,3.9rem)/1.1 var(--serif);letter-spacing:-.04em;margin:0 0 15px}
-.dek{margin:0;color:var(--muted);font-size:16px}
+h1{font:normal clamp(1.6rem,3vw,2.1rem)/1.1 var(--serif);letter-spacing:-.04em;margin:0 0 6px}
+.dek{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55}
+.demo-banner{padding:13px 18px;background:#fff4df;color:#6d4f13;border:1px solid #e1c88f;
+ border-radius:6px;margin:25px 0 0;font-size:13px}
 .edition-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;
  color:var(--muted);font-size:12px;margin-top:24px}
 .status{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:700;
  border:1px solid var(--line-strong);color:var(--accent);background:var(--tint);border-radius:30px;padding:4px 10px}
 .status::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
 .status-partial,.status-failed{background:#fff4e7;border-color:#e8ccb0;color:#865015}
-.section-header{display:flex;justify-content:space-between;align-items:center;gap:16px;
- flex-wrap:wrap;margin:0 0 14px}
-.section-header h2{margin:0;font-size:13px;font-weight:700;letter-spacing:.025em}
+.section-header{display:flex;justify-content:space-between;align-items:center;gap:8px;
+ flex-wrap:wrap;margin:0 0 8px}
+.section-header h2{margin:0;font-size:13px;font-weight:400;color:var(--muted)}
 .section-header .edition-meta{margin:0;flex:1}
 .controls{display:flex;gap:8px}
 .controls button{border:1px solid var(--line);background:var(--surface);color:var(--muted);
- border-radius:5px;padding:7px 11px;min-height:36px;font-size:11px;cursor:pointer}
+ border-radius:5px;padding:3px 9px;min-height:26px;font-size:12px;cursor:pointer}
 .controls button:hover{border-color:var(--accent);color:var(--accent)}
-.stories{display:grid;gap:11px}
-details{scroll-margin-top:1.5rem}
-.notice{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;
+
+/* Entries. Text lines of at most about 75 characters, however wide the page. */
+.stories{display:grid;gap:7px}
+section[id],details{scroll-margin-top:6rem}
+.notice{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;
  transition:border-color .15s ease,box-shadow .15s ease}
 .notice:hover{border-color:var(--line-strong)}
 .notice[open]{border-color:var(--line-strong);box-shadow:0 4px 16px #29554b18}
 summary{cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::marker{content:""}
-.notice-summary{display:grid;grid-template-columns:minmax(0,1fr) 28px;
- gap:17px;align-items:start;padding:23px 25px}
+.notice-summary{display:grid;grid-template-columns:minmax(0,1fr) 24px;
+ gap:12px;align-items:start;padding:11px 17px}
 .notice-summary:focus-visible{outline-offset:-5px}
-.notice-title{display:block;font:normal 23px/1.32 var(--serif);letter-spacing:-.018em;
+.notice[open]>.notice-summary{padding-bottom:11px}
+.notice-title{display:block;font:normal 19.5px/1.3 var(--serif);letter-spacing:-.018em;
  overflow-wrap:anywhere}
-.notice-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 13px;
- margin-top:9px;font-size:11px;line-height:1.7;color:var(--muted);overflow-wrap:anywhere}
+.notice-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;
+ margin-top:4px;font-size:13px;line-height:1.7;color:var(--muted);overflow-wrap:anywhere}
 .notice-author{font-weight:650;color:var(--muted)}
 .source-count{white-space:nowrap}
-.toggle-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;
- color:var(--muted);margin-top:2px;transition:background-color .15s ease,color .15s ease}
+.toggle-icon{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:19px;
+ color:var(--muted);margin-top:1px;transition:background-color .15s ease,color .15s ease}
 .toggle-icon::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;
  transform:translateY(-2px) rotate(45deg);transition:transform .2s ease}
 details[open]>summary .toggle-icon::before{transform:translateY(2px) rotate(-135deg)}
 summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
-.notice[open]>.notice-summary{padding-bottom:20px}
-.notice-body{margin:0 25px;padding:22px 0 25px;border-top:1px solid var(--line);
- font-size:15px;line-height:1.8;overflow-wrap:anywhere}
+.notice-body{margin:0 17px;padding:15px 0 17px;border-top:1px solid var(--line);
+ font-size:15px;line-height:1.7;overflow-wrap:anywhere}
 .notice-body p{margin:0;white-space:pre-line}
-.story-abstract{font-size:16px;color:var(--ink)}
-.relevance{margin-top:23px}
+.notice-body p,.notice-body dl,.relevance,.evidence{max-width:75ch}
+.story-abstract{font-size:15px;color:var(--ink)}
+.relevance{margin-top:14px}
 .notice-body h3{font:700 10px/1.6 var(--sans);letter-spacing:.1em;text-transform:uppercase;
  color:var(--accent);margin:0 0 7px}
-.evidence{margin:22px 0;padding:16px 19px;background:var(--panel);border-radius:5px;
+.evidence{margin:14px 0;padding:10px 14px;background:var(--panel);border-radius:5px;
  border:1px solid var(--line)}
 .evidence dl{margin:0}
 .evidence dt{font-size:11px;font-weight:700;margin:0 0 3px;color:var(--ink)}
 .evidence dd{margin:0;font-size:13px;color:var(--muted)}
 .evidence dt:not(:first-child){margin-top:12px}
-.sources-list{padding:0;margin:9px 0 0;list-style:none;display:grid;gap:8px}
-.sources-list a{display:flex;justify-content:space-between;align-items:start;gap:16px;
- border:1px solid var(--line);border-radius:5px;padding:10px 13px;text-decoration:none;
- font-size:12px;background:var(--surface)}
+.sources-list{padding:0;margin:9px 0 0;list-style:none;display:grid;gap:5px}
+.sources-list a{display:flex;justify-content:space-between;align-items:center;gap:16px;
+ border:1px solid var(--line);border-radius:5px;padding:6px 12px;text-decoration:none;
+ font-size:13px;background:var(--surface)}
 .sources-list a:hover{background:var(--tint-hover);border-color:var(--line-strong)}
-.source-domain{display:block;color:var(--muted);font:10px/1.7 var(--sans);margin-top:2px}
+.source-domain{display:inline;color:var(--muted);font:10px/1.7 var(--sans);margin:0 0 0 10px}
 .external-arrow{font-size:15px;flex-shrink:0}
-.item-tools{margin-top:17px;font-size:11px}
+.item-tools{margin-top:10px;font-size:11px}
 .item-tools a{color:var(--muted)}
 .empty-state{background:var(--surface);padding:25px;border:1px solid var(--line);border-radius:8px}
 .empty-state h3{margin:0 0 6px;font:24px var(--serif)}
 .empty-state p{margin:0;color:var(--muted);font-size:14px}
-.supplement{margin-top:30px;border-top:1px solid var(--line)}
+
+/* Coverage and limitations, footer. */
+.supplement{margin-top:14px;border-top:1px solid var(--line)}
 .utility{border-bottom:1px solid var(--line)}
 .utility>summary{display:flex;align-items:center;justify-content:space-between;gap:20px;
- padding:18px 0;font-size:13px;font-weight:650}
+ padding:11px 0;font-size:13px;font-weight:650}
 .utility>summary .toggle-icon{width:24px;height:24px;font-size:19px}
-.utility-body{padding:0 0 22px;font-size:13px;color:var(--muted)}
+.utility-body{padding:0 0 12px;font-size:13px;color:var(--muted)}
 .utility-body ul{padding-left:19px;margin:0}
 .utility-body li+li{margin-top:9px}
 .utility-body p{margin:12px 0 0}
 .utility-body li,.utility-body p{overflow-wrap:anywhere;white-space:pre-line}
 .coverage-window{font-size:11px}
-.footer{padding:23px 0 40px;color:var(--muted);font-size:11px;line-height:1.8}
-.footer p{margin:0 0 5px}
+.footer{padding:14px 0 24px;color:var(--muted);font-size:12px;line-height:1.8}
+.footer p{margin:0}
 .footer strong{font-weight:600;color:var(--muted)}
-.demo-banner{padding:13px 18px;background:#fff4df;color:#6d4f13;border:1px solid #e1c88f;
- border-radius:6px;margin:25px 0 0;font-size:13px}
-@media(max-width:640px){
- .shell{padding:0 20px}.masthead-inner{min-height:66px;gap:12px}
- .brand{font-size:10px;letter-spacing:.09em;gap:8px}
- .nav{gap:14px;font-size:11px}.hero{padding:31px 0 24px}.dek{font-size:14px}
- .edition-meta{margin-top:18px;gap:8px 15px}
- .section-header{gap:10px}.section-header h2{font-size:12px}
- .notice-summary{grid-template-columns:minmax(0,1fr) 24px;gap:9px;padding:19px 15px}
- .notice-title{font-size:20px}.notice-meta{font-size:10px;gap:3px 10px}
- .toggle-icon{width:24px;height:24px;font-size:19px}.notice-body{margin:0 16px;padding:18px 0 21px}
- .story-abstract{font-size:15px}.notice-body{font-size:14px}.evidence{padding:14px 15px}
- .sources-list a{padding:9px 11px}
- .footer{padding-bottom:25px}.status{font-size:10px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.notice,.toggle-icon,.toggle-icon::before{transition:none}}
-@media print{
- body{background:white;color:black;font-size:11pt}.shell{max-width:none;padding:0}
- .masthead,.nav,.controls,.toggle-icon,.item-tools,.skip-link,.demo-banner{display:none!important}
- .hero{padding:0 0 16px}h1{font-size:30pt}
- .notice{box-shadow:none!important;margin-bottom:12px;break-inside:avoid}
- .notice-summary{grid-template-columns:minmax(0,1fr);padding:15px}
- .notice-body{margin-left:15px;margin-right:15px;font-size:10pt}
- details>*:not(summary){display:block!important}
- details::details-content{content-visibility:visible!important;display:block!important}
- .utility-body{color:black}.footer{padding:15px 0 0}}
-"""
 
-PAGE_CSS += r"""
-/* Edition navigation and archive library. All styles remain self-contained. */
-html{scroll-padding-top:6rem}
-.masthead{position:sticky;top:0;z-index:10}
-.skip-link{z-index:20}
-section[id],details{scroll-margin-top:6rem}
-.nav a[aria-current="page"]{color:var(--accent);font-weight:700}
-/* Navigation buttons, the same in AIM and AMW. */
-.edition-pager{display:inline-flex;align-items:center;gap:.35rem}
-.nav .edition-pager a,.edition-pager span{display:inline-grid;place-items:center;min-width:2.35rem;
- height:2rem;padding:0;font-size:1.15rem;text-decoration:none;border-radius:.3rem;
- border:1px solid var(--line-strong);background:var(--tint);color:var(--accent)}
-.nav .edition-pager a:hover{background:var(--tint-hover);text-decoration:none}
-.edition-pager .is-disabled{color:var(--muted);background:transparent;border-color:var(--line)}
-.masthead-inner{flex-wrap:wrap;gap:12px;padding-top:12px;padding-bottom:12px}
-.nav{flex:1;min-width:0;justify-content:flex-end;flex-wrap:nowrap;gap:16px}
-.nav>a,.edition-pager{flex-shrink:0}
-.edition-date{font-size:13px;color:var(--muted);white-space:nowrap}
-.daily-search,.navbar-search{margin:0;display:grid;gap:3px;flex:1 1 230px;min-width:0;max-width:320px}
-.daily-search label,.navbar-search label{font-size:11px;font-weight:650}
-.navbar-search input{width:100%;font-size:13px}
-.daily-search[hidden],.navbar-search[hidden]{display:none}
-.daily-search{margin-left:20px}
-input,select{font:inherit;background:var(--surface);border:1px solid var(--field-line);border-radius:5px;
- color:var(--ink);padding:10px 12px;min-height:42px;max-width:100%;min-width:0}
-input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-.daily-search input{width:100%;min-width:0;font-size:13px}
+/* Archive browser: search, months and calendars. */
 .archive-toolbar{display:grid;grid-template-columns:minmax(110px,1fr) minmax(110px,1fr) auto;
- gap:12px;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px}
-.archive-toolbar label{display:block;font-size:11px;font-weight:700;margin-bottom:7px}
+ gap:10px;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.archive-toolbar label{display:block;font-size:11px;font-weight:700;margin-bottom:3px}
 .archive-toolbar input,.archive-toolbar select{width:100%;font-size:13px}
 .archive-toolbar button{background:var(--tint);border:1px solid var(--line-strong);color:var(--accent);
  min-height:42px;border-radius:5px;padding:7px 12px;font-size:12px;cursor:pointer}
 .search-count{grid-column:1/-1;margin:0;font-size:12px;color:var(--muted)}
 .search-hint{font-size:12px;color:var(--muted);margin:16px 0}
-.month-jumps{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 28px}
-.month-jumps a{font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:20px;padding:6px 13px;background:var(--surface)}
-.archive-month{margin:0 0 32px}.archive-month h2{font:25px/1.3 var(--serif);margin:0 0 16px}
-.month-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:22px;align-items:start}
-.calendar-card{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:13px}
+.month-jumps{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.month-jumps a{font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:20px;padding:3px 11px;background:var(--surface)}
+.archive-month{margin:0 0 22px}.archive-month h2{font:22px/1.3 var(--serif);margin:0 0 10px}
+.month-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:14px;align-items:start}
+.calendar-card{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px}
 .month-calendar{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center;font-size:12px}
-.month-calendar caption{font-weight:650;padding:3px 0 12px;text-align:left}
-.month-calendar th{font-size:10px;color:var(--muted);font-weight:500;padding-bottom:8px}
+.month-calendar caption{font-weight:650;padding:0 0 6px;text-align:left}
+.month-calendar th{font-size:10px;color:var(--muted);font-weight:500;padding-bottom:4px}
 .month-calendar abbr{text-decoration:none}
-.month-calendar td{height:33px;padding:2px}
-.month-calendar a{display:block;background:var(--tint);border:1px solid var(--line-strong);border-radius:4px;text-decoration:none;font-weight:650;line-height:27px}
+.month-calendar td{height:30px;padding:2px}
+.month-calendar a{display:block;background:var(--tint);border:1px solid var(--line-strong);border-radius:4px;text-decoration:none;font-weight:650;line-height:25px}
 .month-calendar .calendar-empty{color:var(--muted)}
 .calendar-note{font-size:10px;color:var(--muted);margin:10px 0 0}
-.archive-results{display:grid;gap:9px;min-width:0}
+.archive-results{display:grid;gap:5px;min-width:0}
 .archive-edition{background:var(--surface);border:1px solid var(--line);border-radius:7px;overflow:hidden}
-.archive-edition>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 18px}
+.archive-edition>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 16px}
 .archive-edition strong{font-weight:650;font-size:14px}
-.archive-edition small{display:block;font-size:10px;color:var(--muted);margin-top:3px}
-.archive-edition-body{padding:0 18px 17px;font-size:13px;overflow-wrap:anywhere}
+.archive-edition small{display:inline;font-size:10px;color:var(--muted);margin:0 0 0 8px}
+.archive-edition-body{padding:0 14px 10px;font-size:13px;overflow-wrap:anywhere}
 .archive-edition-body p{margin:10px 0}.record-note{font-size:11px;color:var(--muted)}
-.archive-titles{list-style:none;padding:0;margin:13px 0 0;display:grid;gap:12px}
+.archive-titles{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:7px}
 .archive-titles a{text-decoration:none;display:block}.archive-titles span{display:block;font-size:11px;color:var(--muted);margin-top:3px}
 .edition-open{font-size:12px;font-weight:650}
-@media(max-width:720px){.nav{flex-basis:100%;flex-wrap:wrap;order:2}.watch-sites{order:1;margin-left:auto}.daily-search,.navbar-search{max-width:none}
- .archive-toolbar{grid-template-columns:1fr 1fr}
- .archive-toolbar button{grid-column:1/-1}
- .month-layout{grid-template-columns:1fr}.calendar-card{max-width:340px}
- .month-calendar td{height:36px}.month-calendar a{line-height:30px}}
-@media(max-width:420px){.nav{gap:10px}.brand{letter-spacing:.04em}
- .masthead-inner{flex-wrap:wrap;padding-top:12px;padding-bottom:12px}.nav{margin-left:auto}
- .archive-toolbar{padding:15px}.archive-toolbar select{padding:9px 8px}}
-@media print{.edition-pager,.daily-search,.archive-toolbar,.month-jumps,.calendar-card{display:none!important}
- .month-layout{display:block}.archive-edition{break-inside:avoid}.masthead{position:static}}
-"""
 
-PAGE_CSS += r"""
-/* Header, as in AMW and TCW: name and date; search, all editions, previous and next;
-   the sister sites. The tools and the sister sites have the same size and place on
-   the three sites, so that the mouse need not move from one site to the next. */
-.brand{gap:8px}.brand-icon{width:24px;height:24px;border-radius:5px;flex:none}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.nav{align-self:flex-start}
-.site-tools{display:flex;align-items:center;gap:12px;margin:12px 0 0 auto}
-.daily-search,.navbar-search{display:block;flex:none;margin:0;max-width:none}
-.site-search input{box-sizing:border-box;width:clamp(120px,calc(100vw - 700px),260px);height:32px;min-height:0;
- margin:0;padding:5px 10px;border:1px solid var(--field-line);border-radius:5px;background:var(--surface);
- color:var(--ink);font:14px/20px system-ui,sans-serif}
-.edition-pager{display:flex;gap:6px}
-.nav .edition-pager a,.edition-pager span{box-sizing:border-box;width:38px;min-width:0;height:32px;
- border-radius:5px;font:18px/1 system-ui,sans-serif}
-.edition-pager span[aria-current]{background:var(--tint-hover);color:var(--ink)}
-@media(max-width:820px){.masthead-inner{flex-wrap:wrap;padding-bottom:8px}
- .nav{flex-basis:100%;order:2;flex-wrap:nowrap}.watch-sites{order:1;margin-left:auto}
+/* Narrower screens. */
+@media(max-width:820px){
+ .nav{flex-basis:100%;order:2}.watch-sites{order:1;margin-left:auto}
  .site-tools{flex:1;margin:0;justify-content:flex-end}.site-search{flex:1}.site-search input{width:100%}}
+@media(max-width:720px){
+ .masthead-inner{padding-bottom:8px}
+ .archive-toolbar{grid-template-columns:1fr 1fr}.archive-toolbar button{grid-column:1/-1}
+ .month-layout{grid-template-columns:1fr}.calendar-card{max-width:340px}}
+@media(max-width:640px){
+ .shell{padding-left:20px;padding-right:20px}.nav{font-size:11px}.hero{padding:12px 0 6px}
+ .edition-meta{margin-top:18px;gap:8px 15px}.status{font-size:10px}
+ .notice-summary{padding:10px 12px;gap:9px}.notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
 /* On phones: the name and the sister sites, then the date, search and arrows. */
-@media(max-width:480px){.masthead-brand{display:contents}
+@media(max-width:480px){
+ .shell{padding:0 12px}.brand{font-size:14px}.masthead-brand{display:contents}
  .masthead-inner::after{content:"";order:2;flex-basis:100%;height:0}.edition-date{order:3}
  .watch-sites{border-left:0;padding-left:0}.watch-sites>*{padding:4px 6px}
  .nav{order:4;flex:1 1 0;flex-basis:0;min-width:0}.site-search input{min-width:0}}
-/* Entries: lines of at most about 75 characters, however wide the page. */
-.notice-body p,.notice-body dl,.relevance,.evidence{max-width:75ch}
-"""
-
-PAGE_CSS += r"""
-/* Compact layout: denser header, entries and footer (as in TCW). */
-.masthead-inner{min-height:56px;padding-top:0;padding-bottom:0}
-@media(max-width:720px){.masthead-inner{padding-top:0;padding-bottom:8px}}
-input,select{min-height:36px;padding:6px 11px}
-
-.hero{padding:16px 0 8px}
-.dek{font-size:14.5px;line-height:1.55}
-h1{font-size:clamp(1.6rem,3vw,2.1rem);margin:0 0 6px}
-.section-header{margin:0 0 8px;gap:8px}
-.controls button{min-height:26px;padding:3px 9px}
-.stories{gap:7px}
-.notice{border-radius:6px}
-.notice-summary{grid-template-columns:minmax(0,1fr) 24px;gap:12px;padding:11px 17px}
-.notice[open]>.notice-summary{padding-bottom:11px}
-.notice-title{font-size:19.5px;line-height:1.3}
-.notice-meta{margin-top:4px;gap:2px 12px;font-size:12px}
-.toggle-icon{width:24px;height:24px;font-size:19px;margin-top:1px}
-.notice-body{margin:0 17px;padding:15px 0 17px;font-size:15px;line-height:1.7}
-.story-abstract{font-size:16px}
-.relevance{margin-top:14px}
-.evidence{margin:14px 0;padding:10px 14px}
-.sources-list{gap:5px}
-.sources-list a{padding:6px 12px;align-items:center;font-size:13px}
-.source-domain{display:inline;margin:0 0 0 10px}
-.item-tools{margin-top:10px}
-.supplement{margin-top:14px}
-.utility>summary{padding:11px 0}
-.utility-body{padding:0 0 12px}
-.footer{padding:14px 0 24px;font-size:12px}
-.footer p{margin:0}
-.eyebrow{margin:0 0 4px}
-.archive-toolbar{padding:10px 14px;gap:10px}
-.archive-toolbar label{margin-bottom:3px}
-.month-jumps{margin:10px 0 14px}
-.month-jumps a{padding:3px 11px}
-.archive-month{margin:0 0 22px}.archive-month h2{font-size:22px;margin:0 0 10px}
-.month-layout{gap:14px}
-.calendar-card{padding:9px}
-.month-calendar caption{padding:0 0 6px}
-.month-calendar th{padding-bottom:4px}
-.month-calendar td{height:30px;padding:2px}
-.month-calendar a{line-height:25px}
-.archive-results{gap:5px}
-.archive-edition>summary{padding:9px 16px}
-.archive-edition small{display:inline;margin:0 0 0 8px}
-.archive-edition-body{padding:0 14px 10px}
-.archive-titles{gap:7px;margin-top:8px}
-@media(max-width:640px){.hero{padding:12px 0 6px}.notice-summary{padding:10px 12px;gap:9px}
- .notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
-/* Same font sizes as AMW and TCW: site name, line under each title, text, small buttons. */
-@media screen{.brand{font-size:16px;font-weight:700;letter-spacing:0;text-transform:none}
- .notice-meta{font-size:13px}.notice-body,.story-abstract{font-size:15px}.controls button{font-size:12px}
- .section-header h2{font-size:13px;font-weight:400;letter-spacing:0;color:var(--muted)}}
-@media screen and (max-width:480px){.shell{padding:0 12px}.brand{font-size:14px}}
+@media(max-width:420px){.nav{gap:10px;margin-left:auto}.archive-toolbar select{padding:9px 8px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.notice,.toggle-icon,.toggle-icon::before{transition:none}}
+@media print{
+ body{background:white;color:black;font-size:11pt}.shell{max-width:none;padding:0}
+ .masthead,.nav,.controls,.toggle-icon,.item-tools,.skip-link,.demo-banner,
+ .edition-pager,.daily-search,.archive-toolbar,.month-jumps,.calendar-card{display:none!important}
+ .notice{box-shadow:none!important;margin-bottom:12px;break-inside:avoid}
+ details>*:not(summary){display:block!important}
+ details::details-content{content-visibility:visible!important;display:block!important}
+ .month-layout{display:block}.archive-edition{break-inside:avoid}.utility-body{color:black}}
 """
 
 # Progressive enhancement only: the native disclosure panels work without JS.
