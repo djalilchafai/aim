@@ -1577,6 +1577,10 @@ h1{font-size:clamp(1.6rem,3vw,2.1rem);margin:0 0 6px}
 .archive-titles{gap:7px;margin-top:8px}
 @media(max-width:640px){.hero{padding:12px 0 6px}.notice-summary{padding:10px 12px;gap:9px}
  .notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
+/* Same font sizes as AMW and TCW: site name, line under each title, text, small buttons. */
+@media screen{.brand{font-size:16px;font-weight:700;letter-spacing:0;text-transform:none}
+ .notice-meta{font-size:13px}.notice-body,.story-abstract{font-size:15px}.controls button{font-size:12px}}
+@media screen and (max-width:480px){.shell{padding:0 12px}.brand{font-size:14px}}
 """
 
 # Progressive enhancement only: the native disclosure panels work without JS.
@@ -1823,6 +1827,33 @@ def archive_calendar(year, month, names):
     return ''.join(parts)
 
 
+# TeX formulas between dollars, as written in the digests ($n$, $n^{1-\varepsilon}$);
+# a dollar amount ($240 per question, $6,300 to $9,600, $10M) is not one: a $ followed
+# by a number is a formula only if the number is followed by a sign or a small letter.
+MATH = re.compile(r'\$(?!\d[\d,.]*(?![\d<>=+\-^_*/\\{}a-z]))([^$\n]*?\S)\$')
+MATHJAX = """<script>
+window.MathJax = {
+  loader: {load: ["ui/safe"]},
+  tex: {inlineMath: [["\\\\(", "\\\\)"]], displayMath: []},
+  options: {safeOptions: {allow: {URLs: "none", classes: "none", cssIDs: "none", styles: "none"}}}
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-chtml.js"></script>
+"""
+
+
+def tex(text):
+    """Escaped text whose formulas become \\(…\\) for MathJax, which reads nothing else."""
+    parts = MATH.split(text)
+    return ''.join(html.escape(part) if i % 2 == 0 else '\\(' + html.escape(part) + '\\)'
+                   for i, part in enumerate(parts))
+
+
+def with_mathjax(document):
+    """MathJax (from a CDN) only in a page that has a formula."""
+    return document.replace('</head>', MATHJAX + '</head>', 1) if '\\(' in document else document
+
+
 def browse_page(records, names, demo=False, sites=''):
     """Static all-edition search/calendar; works from file:// without any fetch."""
     names = public_archive_names(names)
@@ -1836,7 +1867,7 @@ def browse_page(records, names, demo=False, sites=''):
              '<title>Browse archive — AI &amp; Maths</title><style>' + PAGE_CSS + '</style></head><body>',
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
-             '<div class="masthead-brand"><a class="brand" href="index.html">' + BRAND_ICON + 'AI &amp; Maths watch</a></div>',
+             '<div class="masthead-brand"><a class="brand" href="index.html">' + BRAND_ICON + 'AI &amp; Maths Watch</a></div>',
              '<nav class="nav" aria-label="Main navigation"><div class="site-tools">',
              '<div class="navbar-search site-search" data-archive-search hidden><label class="sr-only" for="archive-search">Search all editions</label>',
              '<input id="archive-search" type="search" placeholder="Topic, researcher or keyword…" autocomplete="off">',
@@ -1902,7 +1933,7 @@ def browse_page(records, names, demo=False, sites=''):
                 parts.append('<p>' + e(digest['summary']) + '</p><ul class="archive-titles">')
                 for number, item in enumerate(digest['items'], 1):
                     parts.append('<li><a href="archives/' + name + '#' + item_anchor(item, number) + '">'
-                                 + e(item['title']) + '</a><span>' + e(item['author']) + '</span></li>')
+                                 + tex(item['title']) + '</a><span>' + e(item['author']) + '</span></li>')
                 parts.append('</ul>')
             parts.append('</div></details>')
         parts.append('</div></div></section>')
@@ -1912,12 +1943,12 @@ def browse_page(records, names, demo=False, sites=''):
               + (generation_line(datetime.fromisoformat(latest['generated_at']).astimezone(PARIS))
                  if latest else GITHUB_LINK) + '</p></footer></div>',
               '<script>' + PAGE_JS + '</script></body></html>\n']
-    return '\n'.join(parts)
+    return with_mathjax('\n'.join(parts))
 
 
 def page(digest, generated, start, archive_names, archive=False, demo=False,
          current_archive=None, window_end=None, retrospective=False, edition_date=None, sites=''):
-    """Render trusted structure and escaped plain text; no external UI assets."""
+    """Render trusted structure and escaped plain text; MathJax only if there is a formula."""
     e = html.escape
     title = "AI and Mathematics Research Watch"
     if demo:
@@ -1946,7 +1977,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         "<style>" + PAGE_CSS + "</style></head><body>",
         '<a class="skip-link" href="#main">Skip to research updates</a>',
         '<header class="masthead"><div class="shell masthead-inner">',
-        '<div class="masthead-brand"><a class="brand" href="' + home + '">' + BRAND_ICON + 'AI &amp; Maths watch</a>',
+        '<div class="masthead-brand"><a class="brand" href="' + home + '">' + BRAND_ICON + 'AI &amp; Maths Watch</a>',
         '<time class="edition-date" datetime="'
         + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time></div>',
         '<nav class="nav" aria-label="Edition navigation">',
@@ -2001,16 +2032,16 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         parts += [
             '<details class="notice" id="' + anchor + '">',
             '<summary class="notice-summary"><span class="notice-heading">',
-            '<span class="notice-title">' + e(item["title"]) + '</span>',
+            '<span class="notice-title">' + tex(item["title"]) + '</span>',
             '<span class="notice-meta"><span class="notice-author">' + e(item["author"]) + '</span>',
             '<span>Published: ' + publication + '</span><span class="source-count">'
             + str(n_sources) + (' source' if n_sources == 1 else ' sources') + '</span></span></span>',
             '<span class="toggle-icon" aria-hidden="true"></span></summary>',
-            '<div class="notice-body"><p class="story-abstract">' + e(item["summary"]) + '</p>',
-            '<section class="relevance"><h3>Research relevance:</h3><p>' + e(item["interest"]) + '</p></section>',
+            '<div class="notice-body"><p class="story-abstract">' + tex(item["summary"]) + '</p>',
+            '<section class="relevance"><h3>Research relevance:</h3><p>' + tex(item["interest"]) + '</p></section>',
             '<section class="evidence" aria-label="Evidence and caveats"><dl>',
-            '<dt>Claim status:</dt><dd>' + e(item["claim_status"]) + '</dd>',
-            '<dt>Limitations:</dt><dd>' + e(item["limits"]) + '</dd></dl></section>',
+            '<dt>Claim status:</dt><dd>' + tex(item["claim_status"]) + '</dd>',
+            '<dt>Limitations:</dt><dd>' + tex(item["limits"]) + '</dd></dl></section>',
             '<section><h3>Sources &amp; further reading</h3><ul class="sources-list">',
         ]
         for source in item["sources"]:
@@ -2041,7 +2072,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               'facts, links and scientific assessments still require verification.">'
               + ABOUT + '<br>' + generation_line(generated) + '</p>',
               '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
-    return '\n'.join(parts)
+    return with_mathjax('\n'.join(parts))
 
 
 def demo_digest():

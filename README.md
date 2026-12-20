@@ -145,6 +145,10 @@ When the sister watch sites [AMW](https://github.com/djalilchafai/amw) or
 (`../amw/index.html`, `../tcw/index.html`), the header links to them; otherwise
 nothing is shown. The links follow at the next rendering.
 
+Formulas written between dollars in a digest (`$n$`, `$n^{1-\varepsilon}$`) are
+rendered by MathJax, loaded from jsDelivr only in pages that have one. A dollar
+amount (`$240 per question`, `$6,300`, `$10M`) is not a formula and stays text.
+
 Ordinary runs skip research when today's edition already exists, including an
 edition with partial coverage. Use `--force` to recreate today's page with fresh
 research over the original coverage window. Earlier entries from today remain

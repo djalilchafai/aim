@@ -274,6 +274,14 @@ class RunTests(Installation):
         self.assertEqual(oct((self.public / 'archives/20261217T070000Z-0123abcd.html').stat().st_mode & 0o777),
                          '0o644')
 
+    def test_formulas_get_mathjax_but_dollar_amounts_stay_text(self):
+        self.assertEqual(aim.tex('about $240 per question, $6,300 to $9,600, $10M'),
+                         'about $240 per question, $6,300 to $9,600, $10M')
+        self.assertEqual(aim.tex('integers $n$ with $0<s<2$ and $n^{1-\\varepsilon}$'),
+                         r'integers \(n\) with \(0&lt;s&lt;2\) and \(n^{1-\varepsilon}\)')
+        self.assertIn('mathjax', aim.with_mathjax('<head></head>' + aim.tex('$n$')))
+        self.assertNotIn('mathjax', aim.with_mathjax('<head></head>' + aim.tex('$240 per')))
+
     def test_sister_sites_are_linked_only_when_found_next_to_the_output(self):
         self.save_edition('20261215T070000Z')
         self.assertEqual(aim.main(self.common + ['--render-only']), 0)
