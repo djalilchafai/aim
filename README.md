@@ -1,3 +1,5 @@
+> **Moved.** AIM now lives in [watch-sites](https://github.com/djalilchafai/watch-sites/tree/main/aim), together with its sister sites, history included. This repository is archived and no longer updated.
+
 # AIM · AI & Maths Watch
 
 AIM publishes an English-language daily digest of research news on AI for
